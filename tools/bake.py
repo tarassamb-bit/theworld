@@ -7,9 +7,9 @@ from scipy import ndimage as nd
 from scipy.interpolate import splprep, splev, RBFInterpolator
 from numba import njit
 HERE = os.path.dirname(os.path.abspath(__file__))
-S = 1000 / 183.2527            # metres per map unit
+S = 3.656            # metres per map unit
 CX, CY = 600, 510              # map point that becomes (0, 0)
-CELL, NX, NZ = 6, 1025, 705
+CELL, NX, NZ = 4, 1025, 705
 gx = (np.arange(NX) - (NX - 1) / 2) * CELL
 gz = (np.arange(NZ) - (NZ - 1) / 2) * CELL
 X, Z = np.meshgrid(gx, gz)
