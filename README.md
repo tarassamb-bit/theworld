@@ -23,6 +23,8 @@ Then open http://localhost:8000. There is nothing to install or build.
 | E | Talk, drive, get out |
 | C | See through your own eyes |
 | M | Map: click a place to go there |
+| V | Watch people. Left and right arrows switch person |
+| P | Photo camera: stops time. Space takes the photo |
 
 On a phone: left thumb moves, right thumb looks.
 
@@ -32,6 +34,8 @@ On a phone: left thumb moves, right thumb looks.
 - `src/world.js` answers questions about the land: height, ground type, water, walls.
 - `src/land.js`, `water.js`, `sky.js`, `nature.js` draw the land, sea, sky and plants.
 - `src/places.js` holds every building, built with the shapes in `src/kit.js`.
+- `src/post.js` makes the look: sun shafts, soft shading, glow, colours and photo blur.
+- `src/show.js` holds the daily events (yoga, football, lunch, kites, bonfire party), fireworks, balloons and wild animals.
 - `src/people.js` is the body and its poses. `src/life.js` is the residents' day, animals and vehicles.
 - `src/player.js` is you and the camera. `src/main.js` ties it together.
 

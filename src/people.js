@@ -48,6 +48,13 @@ export class Crowd {
       case 'bike': L = [.85 + s * .42, -1.25 - c * .4, .85 - s * .42, -1.25 + c * .4]; A = [1.0, .25, 1.0, .25]; B = [.38, look, .1, .08]; break;
       case 'work': L = [.1, -.1, -.1, -.1]; A = [1 + Math.sin(t * 5 + i) * .55, .7, .9 + Math.sin(t * 5 + i + .5) * .5, .7]; B = [.2 + Math.sin(t * 5 + i) * .08, look, 0, .05]; break;
       case 'talk': L = [.02, -.03, -.02, -.03]; A = [.3 + Math.sin(t * 3 + i) * .25, 1.2, .25 + Math.sin(t * 2.3 + i) * .3, 1.1]; B = [0, look, b, .1]; break;
+      case 'dance': { const q = t * 5.2 + i * 1.3, k = Math.sin(q), v = i % 3; L = [k * .32, -.25 - Math.max(0, k) * .5, -k * .32, -.25 - Math.max(0, -k) * .5]; A = v === 0 ? [2.5 + k * .35, .5, 2.5 - k * .35, .5] : v === 1 ? [.9 + k * .8, 1.3, .9 - k * .8, 1.3] : [1.5 + Math.sin(q * .5) * 1.1, .4, 1.5 - Math.sin(q * .5) * 1.1, .4]; B = [Math.sin(q * .5) * .1, k * .3, Math.abs(Math.cos(q)) * .09, .28 + Math.sin(q * .5) * .2]; break; }
+      case 'cheer': { const q = t * 7 + i * 2; L = [.05, -.2, -.05, -.2]; A = [2.8 + Math.sin(q) * .25, .25, 2.8 - Math.sin(q) * .25, .25]; B = [-.08, look, Math.abs(Math.sin(q)) * .22, .28]; break; }
+      case 'yoga': { const q = Math.sin(t * .45), k = Math.floor(t / 13.96) % 3; if (k === 0) { L = [.02, -.02, -.02, -.02]; A = [1.5 + q * 1.5, .05, 1.5 + q * 1.5, .05]; B = [Math.max(0, -q) * .9, 0, 0, .1]; } else if (k === 1) { L = [.75, -1.05, -.6, -.05]; A = [0, .05, 0, .05]; B = [0, 0, -.18 + q * .02, 1.5]; } else { L = [.02, -.02, .9, -1.9]; A = [2.95, .15, 2.95, .15]; B = [q * .04, 0, 0, .14]; } break; }
+      case 'kite': { const q = Math.sin(t * 1.3 + i); L = [.12, -.1, -.14, -.05]; A = [1.75 + q * .25, .45, 1.6 - q * .2, .6]; B = [-.14, 0, b, .05]; break; }
+      case 'guitar': { const q = Math.sin(t * 8 + i); L = [.08, -.05, -.05, -.05]; A = [.95, 1.45, .55 + q * .1, 1.55 + q * .12]; B = [.06, .18 * Math.sin(t * 2), Math.abs(Math.sin(t * 2.6)) * .025, .12]; break; }
+      case 'eat': { const q = Math.max(0, Math.sin(t * .9 + i * 1.9)); L = [1.5, -1.45, 1.5, -1.45]; A = [.75 + q * .7, 1.0 + q * .85, .7, .9]; B = [.08, look + Math.sin(t * .4 + i) * .5, -.42 + b, .08]; break; }
+      case 'watch': { const q = Math.max(0, Math.sin(t * .6 + i * 2.3) - .5) * 2; L = [.02, -.03, -.02, -.03]; A = [.4 + q * 1.9, 1.5 - q, .35 + q * 1.9, 1.5 - q]; B = [.02, look + Math.sin(t * .7 + i) * .3, b, .08]; break; }
       case 'wave': L = [.02, -.03, -.02, -.03]; A = [2.7, .35 + Math.sin(t * 9) * .4, .05, .15]; B = [0, look, b, .12]; break;
       default: L = [.02, -.03, -.02, -.03]; A = [.04 + b, .15, .04 - b, .15]; B = [0, look + Math.sin(t * .5 + i * 3) * .25, b, .08];
     }

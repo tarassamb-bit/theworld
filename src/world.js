@@ -135,3 +135,4 @@ vec3 parcel(vec2 p,out vec2 ax){ vec2 q=mat2(.92,.39,-.39,.92)*p+(vn(p*.008)-.5)
 // R: shade under tree crowns, G: gardens and yards (short grass, no wild plants)
 export const CW = 2048, CH = 1408, cover = new Uint8Array(CW * CH * 2);
 export function stamp(x, z, r, v, ch = 0) { const k = CW / W, cx = (x - X0) * k, cy = (z - Z0) * CH / L, q = r * k; for (let j = Math.max(0, Math.floor(cy - q)); j <= Math.min(CH - 1, cy + q); j++) for (let i = Math.max(0, Math.floor(cx - q)); i <= Math.min(CW - 1, cx + q); i++) { const d = Math.hypot(i + .5 - cx, j + .5 - cy) / q; if (d >= 1) continue; const o = (j * CW + i) * 2 + ch, s = v * (1 - d * d); cover[o] = Math.min(255, ch ? Math.max(cover[o], s * 1.6) : cover[o] + s * (1 - cover[o] / 300)); } }
+export const shadeAt = (x, z) => { const i = Math.floor((x - X0) / W * CW), j = Math.floor((z - Z0) / L * CH); return i < 0 || j < 0 || i >= CW || j >= CH ? 0 : cover[(j * CW + i) * 2] / 255; };

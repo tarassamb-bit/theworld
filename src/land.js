@@ -25,7 +25,7 @@ vec3 rockSide(float l,vec3 q,vec3 dx,vec3 dy,vec3 bw,float s,out vec3 nn){ vec3 
  vec2 uv=((p-ORG)/${CELL}.+.5)/GRID; vec4 nt=texture2D(tN,uv); vec2 nx=nt.xy*2.-1.; vec3 sn=normalize(vec3(nx.x,sqrt(max(.02,1.-dot(nx,nx))),nx.y));
  float n1=fbm(p*.021), n2=vn(p*.13), n3=mix(.5,vn(p*.9),nearF), slope=1.-sn.y;
  vec2 wuv=uv+(vec2(vn(p*.045),vn(p*.045+40.))-.5)*30./${CELL}./GRID;
- vec4 a=texture2D(tA,wuv), b=texture2D(tB,wuv); a=pow(a,vec4(2.))+1e-4; b.xy=pow(b.xy,vec2(2.)); float sum=dot(a,vec4(1.))+b.x+b.y; a/=sum; b.xy/=sum;
+ vec4 a=texture2D(tA,wuv), b=texture2D(tB,wuv); a=pow(a,vec4(2.))+1e-4; b.xy=pow(b.xy,vec2(2.)); float sum=dot(a,vec4(1.))+b.x+b.y; a/=sum; b.xy/=sum; { float k=b.y*smoothstep(5.5,8.5,vW.y+n2*3.); b.y-=k; a.r+=k; }
  vec2 cov=texture2D(tC,(p-ORG)/vec2(${w.W.toFixed(1)},${w.L.toFixed(1)})).rg; float can=cov.r; vec4 r=texture2D(tR,(p-ORG)/vec2(${w.W.toFixed(1)},${w.L.toFixed(1)}));
  vec3 md=meadow(p); float yard=cov.g; md=mix(md,vec3(.95,1.12,.8),yard*.7);
  float high=smoothstep(150.,330.,vW.y), cliff=smoothstep(.17,.34,slope+(n2-.5)*.10+(n3-.5)*.06+a.a*.05+high*.05), river=1.-smoothstep(9.,17.,nt.a*63.75+n2*5.), shore=1.-smoothstep(.7,2.8,vW.y+n2*1.6);
@@ -33,10 +33,10 @@ vec3 rockSide(float l,vec3 q,vec3 dx,vec3 dy,vec3 bw,float s,out vec3 nn){ vec3 
  vec2 ax; vec3 pc=parcel(p,ax); float fld=b.x*smoothstep(1.,2.2,pc.y+n3)*(1.-smoothstep(.05,.11,slope))*(1.-smoothstep(.15,.4,yard)); float row=sin(pc.z*2.5133)*.5+.5; row=mix(.5,row,1.-smoothstep(90.,300.,dist));
  aC=vec3(0.); aN=vec2(0.); aS=1e-5;
  float open=(1.-cliff)*(1.-rd*.96)*(1.-pv)*(1.-river);
- float gw=(a.r+a.g+b.x+a.a*(1.-high))*(1.-lit)*open*(1.-shore)*(1.-fld*.9); lay(0.,gw,p,dx,dy,.42,md*vec3(1.02,.90,1.15)*(.92+.3*n3),nearF);
+ float gw=(a.r+a.g+b.x+a.a*(1.-high))*(1.-lit)*open*(1.-shore)*(1.-fld*.9); lay(0.,gw,p,dx,dy,.42,md*vec3(1.04,1.12,.98)*(.92+.3*n3),nearF);
  lay(1.,lit*open*(1.-fld),p,dx,dy,.36,vec3(1.9,1.75,1.5),nearF);
  lay(7.,(a.a*.8+smoothstep(.10,.2,slope)*(1.-a.b-b.y)*.8+gw*smoothstep(.55,.75,n1)*.5)*open*(1.-lit)*(1.-fld),p,dx,dy,.11,vec3(1.5,1.55,1.2)*mix(vec3(1.),md,.5),nearF);
- lay(2.,(b.y+a.b*(1.-smoothstep(.10,.2,slope))+shore*(1.-b.y))*(1.-cliff*(1.-a.b*.4))*(1.-rd*.6),p,dx,dy,.30,mix(vec3(1.),vec3(1.08,.92,.74),a.b)*(.92+.2*n1),nearF);
+ lay(2.,(b.y+a.b*(1.-smoothstep(.10,.2,slope))+shore*(1.-b.y))*(1.-cliff*(1.-a.b*.4))*(1.-rd*.6),p,dx,dy,.30,mix(vec3(.92,.96,1.06),vec3(1.0,.93,.80),a.b)*(.92+.2*n1),nearF);
  lay(5.,rd*(1.-pv)*(1.-crownF*.8)+fld*.55,p,dx,dy,.40,mix(vec3(1.25,1.55,1.95),vec3(.9,.78,.68),fld),nearF); lay(0.,rd*crownF*.9,p,dx,dy,.5,md,nearF);
  lay(8.,pv,p,dx,dy,.30,vec3(.92,.86,.76),max(nearF,.3)); lay(4.,river*step(.1,vW.y),p,dx,dy,.5,vec3(1.3),nearF);
  vec3 col=aC/aS; vec3 tn=vec3(aN.x,0.,aN.y)/aS*1.15*nearF;
