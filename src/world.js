@@ -128,7 +128,7 @@ float h21(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); retur
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f*=f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){ return vn(p)*.55+vn(p*2.1+7.)*.3+vn(p*4.3+3.)*.15;}
 // broad colour changes of the meadows, used by the ground and by the grass that grows on it
-vec3 meadow(vec2 p){ float a=fbm(p*.0045), b=fbm(p*.021+20.); return mix(mix(vec3(.80,1.02,.72),vec3(1.28,1.16,.86),smoothstep(.34,.64,a)),vec3(1.95,1.55,1.05),smoothstep(.56,.80,b)*.55); }
+vec3 meadow(vec2 p){ float a=fbm(p*.0045), b=fbm(p*.021+20.), c=fbm(p*.06+7.); vec3 g=mix(vec3(.66,.92,.60),vec3(.90,1.08,.66),smoothstep(.30,.70,c)); g=mix(g,vec3(1.28,1.16,.86),smoothstep(.34,.64,a)*.85); return mix(g,vec3(1.95,1.55,1.05),smoothstep(.56,.80,b)*.55); }
 float tall(vec2 p){ return smoothstep(.36,.68,fbm(p*.013+31.)); }
 // farm parcels: x = kind of crop 0..1, y = metres from the edge, z = position across the rows
 vec3 parcel(vec2 p,out vec2 ax){ vec2 q=mat2(.92,.39,-.39,.92)*p+(vn(p*.008)-.5)*30.; vec2 cs=vec2(74.,52.); float ro=floor(q.y/cs.y); q.x+=h21(vec2(ro,3.))*60.; vec2 id=vec2(floor(q.x/cs.x),ro), lq=fract(q/cs)*cs; float ph=h21(id+.5); bool f=ph>.5; ax=f?vec2(.39,.92):vec2(.92,-.39); return vec3(h21(id+7.7),min(min(lq.x,cs.x-lq.x),min(lq.y,cs.y-lq.y)),f?lq.y:lq.x); }`;
