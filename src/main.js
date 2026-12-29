@@ -31,6 +31,7 @@ async function boot() {
   const colors = ['#e2725b', '#4f9d8f', '#f2b84b', '#5b86b8', '#c9606f', '#7a9e57', '#9b7cc8'];
   places.start.cars.forEach(([x, z, r], i) => { const v = makeCar(U, colors[i % 7]); v.yaw = r; scene.add(v.g); settle(v, x, z, r, 1e9); vehicles.push(v); });
   places.start.bikes.forEach(([x, z, r], i) => { const v = makeBike(U, colors[(i + 1) % 7]); v.yaw = r; scene.add(v.g); settle(v, x, z, r, 1e9); vehicles.push(v); });
+  { const v = makeCar(U, '#ff2d6f'); v.fast = true; v.yaw = .6; scene.add(v.g); settle(v, 0, 5, .6, 1e9); vehicles.push(v); }
   places.start.boats.forEach(([x, z, r, k]) => { const v = makeBoat(U, k); v.yaw = r; v.level = w.waterAt(x, z) > 100 ? w.D.lake.y : 0; scene.add(v.g); v.g.position.set(x, v.level, z); vehicles.push(v); });
   const me = makePlayer(crowd, cam, vehicles, life), I = me.inp, C = me.cam, snd = makeSound(); vehicles.forEach(v => { v.v = 0; if (v.type === 'boat') me.float(v, v.g.position.x, v.g.position.z, 0); });
   // warm light from the nearest lamps at night
