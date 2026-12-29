@@ -46,6 +46,8 @@ sdf = (nd.distance_transform_edt(blur > .5) - nd.distance_transform_edt(blur <= 
 d = grid(np.pad(sdf, 0)); d[(MX < 1) | (MY < 1) | (MX > 1198) | (MY > 1198)] = -900
 kinds = 'VFSMA'
 kind = nd.map_coordinates(np.select([m['kind'] == k.encode() for k in kinds], range(1, 6), 0).astype('uint8'), [MY * 2, MX * 2], order=0, cval=0)
+DZ = (MY > 480) & (MY < 640) & (MX > 650)   # the desert: a smaller box than before
+kind = np.where((kind == 3) & ~DZ, 0, kind)
 idx = nd.distance_transform_edt(kind == 0, return_distances=False, return_indices=True)
 kind = np.where(land & (kind == 0), kind[tuple(idx)], kind)
 bayd = nd.distance_transform_edt(~sea) * CELL
@@ -138,7 +140,7 @@ def rocky(H, keep):
     rib = (ridged(1 / 95, 4, 220) - .42) * 26 + fbm(1 / 34, 2, 230) * 4
     return H + mk * (step + rib) + (1 - flat) * keep * smooth(3, 14, H) * (fbm(1 / 58, 3, 240) * 2.4)
 # ---------------------------------------------------------------- desert dunes and rock tables
-desert = nd.gaussian_filter(((kind == 3) & (MY > 440) & (MY < 660) & (MX > 610)).astype(float), 4)
+desert = nd.gaussian_filter(((kind == 3) & DZ).astype(float), 4)
 dune = np.abs(np.sin((X * .8 + Z * .55) / 34 + fbm(1 / 160, 2, 120) * 3.2)) ** 1.4 * 8
 H += desert * (dune - 2)
 MESAS = [(752, 548, 34, 40), (738, 522, 20, 26), (686, 478, 24, 30), (768, 590, 17, 20), (668, 585, 14, 14)]
