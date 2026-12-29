@@ -1,0 +1,125 @@
+// The land: decodes the baked map and answers "how high / what kind of ground / is there water here?"
+import * as THREE from 'three';
+import { DATA, HEIGHTS, AUX } from './world-data.js';
+
+export const D = DATA, NX = D.nx, NZ = D.nz, CELL = D.cell;
+export const X0 = -(NX - 1) / 2 * CELL, Z0 = -(NZ - 1) / 2 * CELL;
+export const W = -X0 * 2, L = -Z0 * 2;
+export const map = (mx, my) => [(mx - D.cx) * D.scale, (my - D.cy) * D.scale];       // map picture -> world metres
+export const VILLAGE = 1, FOREST = 2, DESERT = 3, MOUNTAIN = 4, FARM = 5, BEACH = 6;
+export let H, MAT, RIVD, ROAD, PAVE;                                                  // grids
+export const RW = 4096, RH = Math.round(4096 * L / W);                                // road picture
+export const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
+export const smooth = (a, b, v) => { v = clamp((v - a) / (b - a)); return v * v * (3 - 2 * v); };
+export const lerp = (a, b, t) => a + (b - a) * t;
+export function rng(seed) { let s = seed >>> 0; return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const h2 = (i, j) => { let n = Math.imul(i, 374761393) + Math.imul(j, 668265263) | 0; n = Math.imul(n ^ n >>> 13, 1274126177); return ((n ^ n >>> 16) >>> 0) / 4294967296; };
+export function noise(x, z) { const i = Math.floor(x), j = Math.floor(z); let u = x - i, v = z - j; u *= u * (3 - 2 * u); v *= v * (3 - 2 * v); return lerp(lerp(h2(i, j), h2(i + 1, j), u), lerp(h2(i, j + 1), h2(i + 1, j + 1), u), v); }
+
+async function inflate(b64) {
+  const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < a.length; i++) a[i] = bin.charCodeAt(i);
+  return new Uint8Array(await new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+}
+export async function load() {
+  const [r, a] = await Promise.all([inflate(HEIGHTS), inflate(AUX)]), n = NX * NZ;
+  H = new Float32Array(n); const up = new Int32Array(NX);
+  for (let j = 0, k = 0; j < NZ; j++) { let s = 0; for (let i = 0; i < NX; i++, k++) { up[i] = up[i] + (r[k] << 8 | r[k + n]) & 0xffff; s = s + up[i] & 0xffff; H[k] = s * .02 - 60; } }
+  MAT = a.subarray(0, n); RIVD = a.subarray(2 * n, 3 * n);
+  paintRoads();
+}
+
+// ---- ground queries
+export function heightAt(x, z) {
+  const fx = (x - X0) / CELL, fz = (z - Z0) / CELL, i = Math.floor(fx), j = Math.floor(fz);
+  if (i < 0 || j < 0 || i >= NX - 1 || j >= NZ - 1) return -46;
+  const u = fx - i, v = fz - j, k = j * NX + i, b = H[k + 1], c = H[k + NX];
+  return u + v <= 1 ? H[k] + (b - H[k]) * u + (c - H[k]) * v : H[k + NX + 1] + (c - H[k + NX + 1]) * (1 - u) + (b - H[k + NX + 1]) * (1 - v);
+}
+export function normalAt(x, z, out, e = 2) { return out.set(heightAt(x - e, z) - heightAt(x + e, z), 2 * e, heightAt(x, z - e) - heightAt(x, z + e)).normalize(); }
+const cell = (x, z) => clamp(Math.round((z - Z0) / CELL), 0, NZ - 1) * NX + clamp(Math.round((x - X0) / CELL), 0, NX - 1);
+export const matAt = (x, z) => MAT[cell(x, z)];
+export const riverDist = (x, z) => RIVD[cell(x, z)];
+const px = (x, z) => clamp((z - Z0) / L * RH | 0, 0, RH - 1) * RW + clamp((x - X0) / W * RW | 0, 0, RW - 1);
+export const roadAt = (x, z) => ROAD[px(x, z) * 2];       // 0 none .. 255 middle of the road
+export const paveAt = (x, z) => ROAD[px(x, z) * 2 + 1];
+
+// ---- water levels
+const RV = D.river, LK = D.lake;
+export const POOL = (() => { const [a, b] = D.fall.lip, dx = D.fall.foot[0] - a, dz = D.fall.foot[1] - b, l = Math.hypot(dx, dz); return { x: a + dx / l * 27, z: b + dz / l * 27, dx: dx / l, dz: dz / l, r: 25 }; })();
+export function inLake(x, z) { const dx = (x - LK.c[0]) / 205, dz = (z - LK.c[1]) / 140, a = Math.atan2(z - LK.c[1], x - LK.c[0]); return Math.hypot(dx, dz) * (1 + .07 * Math.sin(3 * a + 1) + .05 * Math.sin(5 * a)) < 1.06; }
+export function waterAt(x, z) {                            // surface height of the water here, or -99
+  if (inLake(x, z)) return LK.y;
+  if (Math.hypot(x - POOL.x, z - POOL.z) < POOL.r) return D.fall.bottom;
+  if (riverDist(x, z) < 14) { let b = 1e9, y = -99; for (let i = 0; i < RV.length; i += 3) { const d = (RV[i] - x) ** 2 + (RV[i + 1] - z) ** 2; if (d < b) { b = d; y = RV[i + 2]; } } if (b < 170) return y; }
+  return heightAt(x, z) < .4 ? 0 : -99;
+}
+
+// ---- collisions and things you can stand on
+const G = 16, solid = new Map(), decks = new Map(), key = (i, j) => i * 4099 + j;
+function put(m, o, r) { for (let i = Math.floor((o.x - r) / G); i <= Math.floor((o.x + r) / G); i++) for (let j = Math.floor((o.z - r) / G); j <= Math.floor((o.z + r) / G); j++) { const k = key(i, j); m.has(k) ? m.get(k).push(o) : m.set(k, [o]); } }
+export const addBox = (x, z, hx, hz, rot, y0, y1) => put(solid, { x, z, hx, hz, c: Math.cos(rot), s: Math.sin(rot), y0, y1 }, Math.hypot(hx, hz) + 2);
+export const addPole = (x, z, r, y0, y1) => put(solid, { x, z, r, y0, y1 }, r + 2);
+export const addDeck = (x, z, hx, hz, rot, y, y2 = y) => put(decks, { x, z, hx, hz, c: Math.cos(rot), s: Math.sin(rot), y, y2 }, Math.hypot(hx, hz) + 1);   // y at local -z, y2 at +z
+export function groundAt(x, z, y = 1e9, step = 1.1) {
+  let h = heightAt(x, z); const a = decks.get(key(Math.floor(x / G), Math.floor(z / G)));
+  if (a) for (const o of a) { const dx = x - o.x, dz = z - o.z, lx = dx * o.c - dz * o.s, lz = dx * o.s + dz * o.c; if (Math.abs(lx) <= o.hx && Math.abs(lz) <= o.hz) { const t = lerp(o.y, o.y2, (lz + o.hz) / (2 * o.hz)); if (t > h && t <= y + step) h = t; } }
+  return h;
+}
+export function collide(p, r, tall = 1.7) {
+  const a = solid.get(key(Math.floor(p.x / G), Math.floor(p.z / G))); let hit = false; if (!a) return hit;
+  for (const o of a) {
+    if (p.y > o.y1 - .3 || p.y + tall < o.y0) continue;
+    const dx = p.x - o.x, dz = p.z - o.z;
+    if (o.r !== undefined) { const d = Math.hypot(dx, dz), m = o.r + r; if (d < m && d > 1e-4) { p.x = o.x + dx / d * m; p.z = o.z + dz / d * m; hit = true; } continue; }
+    let lx = dx * o.c - dz * o.s, lz = dx * o.s + dz * o.c; const ex = o.hx + r - Math.abs(lx), ez = o.hz + r - Math.abs(lz);
+    if (ex > 0 && ez > 0) { if (ex < ez) lx += Math.sign(lx) * ex; else lz += Math.sign(lz) * ez; p.x = o.x + lx * o.c + lz * o.s; p.z = o.z - lx * o.s + lz * o.c; hit = true; }
+  }
+  return hit;
+}
+export function inside(x, y, z) {                          // is this point in a wall? (keeps the camera out of houses)
+  const a = solid.get(key(Math.floor(x / G), Math.floor(z / G))); if (!a) return false;
+  return a.some(o => { if (y > o.y1 || y < o.y0) return false; const dx = x - o.x, dz = z - o.z; return o.r !== undefined ? o.r > .8 && Math.hypot(dx, dz) < o.r + .2 : Math.abs(dx * o.c - dz * o.s) < o.hx + .2 && Math.abs(dx * o.s + dz * o.c) < o.hz + .2; });
+}
+const taken = new Map();                                    // ground reserved by buildings, so nothing grows through them
+export const reserve = (x, z, r) => put(taken, { x, z, r }, r + 6);
+export const isFree = (x, z, r = 0) => { const a = taken.get(key(Math.floor(x / G), Math.floor(z / G))); return !a || a.every(o => Math.hypot(o.x - x, o.z - z) > o.r + r); };
+
+// ---- roads painted at 1.5 m per pixel
+export const plazas = [];                                   // [x, z, radius]
+function paintRoads() {
+  const c = document.createElement('canvas'); c.width = RW; c.height = RH; const g = c.getContext('2d', { willReadFrequently: true }), k = RW / W;
+  g.fillStyle = '#000'; g.fillRect(0, 0, RW, RH); g.lineCap = g.lineJoin = 'round'; g.globalCompositeOperation = 'lighten';
+  const P = D.lines.map(l => { const p = new Path2D(); for (let i = 0; i < l.p.length; i += 2) p[i ? 'lineTo' : 'moveTo']((l.p[i] - X0) * k, (l.p[i + 1] - Z0) * k); return p; });
+  for (const [ex, v] of [[2.6, 50], [1.3, 95], [0, 140], [-.9, 200], [-2, 255]]) D.lines.forEach((l, i) => { const w = l.w + ex; if (w < .5) return; g.lineWidth = w * 2 * k; g.strokeStyle = `rgb(${v},0,0)`; g.stroke(P[i]); });
+  for (const [x, z, r] of plazas) for (const [e, v] of [[1.4, 90], [0, 170], [-1.5, 255]]) { g.fillStyle = `rgb(0,${v},0)`; g.beginPath(); g.arc((x - X0) * k, (z - Z0) * k, (r + e) * k, 0, 7); g.fill(); }
+  ROAD = new Uint8Array(RW * RH * 2);
+  for (let y = 0; y < RH; y += 256) { const h = Math.min(256, RH - y), d = g.getImageData(0, y, RW, h).data; for (let i = 0, o = y * RW * 2; i < d.length; i += 4) { ROAD[o++] = d[i]; ROAD[o++] = d[i + 1]; } }
+}
+
+// ---- textures shared by the shaders
+export function textures() {
+  const n = NX * NZ, tex = (d, f, t, lin) => { const x = new THREE.DataTexture(d, NX, NZ, f, t); x.magFilter = x.minFilter = lin ? THREE.LinearFilter : THREE.NearestFilter; x.needsUpdate = true; return x; };
+  const height = tex(H, THREE.RedFormat, THREE.FloatType);
+  // how much each kind of ground counts at a spot, blurred so borders melt
+  const z1 = new Uint8Array(n * 4), z2 = new Uint8Array(n * 4), nor = new Uint8Array(n * 4);
+  const ch = new Float32Array(n), tmp = new Float32Array(n);
+  const blur = r => { for (const [st, cnt, step, len] of [[1, NZ, NX, NX], [NX, NX, 1, NZ]]) { for (let q = 0; q < cnt; q++) { const o = q * step; let s = 0; for (let i = -r; i <= r; i++) s += ch[o + clamp(i, 0, len - 1) * st]; for (let i = 0; i < len; i++) { tmp[o + i * st] = s / (2 * r + 1); s += ch[o + Math.min(len - 1, i + r + 1) * st] - ch[o + Math.max(0, i - r) * st]; } } ch.set(tmp); } };
+  [[VILLAGE, z1, 0], [FOREST, z1, 1], [DESERT, z1, 2], [MOUNTAIN, z1, 3], [FARM, z2, 0], [BEACH, z2, 1]].forEach(([m, t, o]) => { for (let i = 0; i < n; i++) ch[i] = MAT[i] === m ? 255 : 0; blur(m === BEACH ? 1 : 2); for (let i = 0; i < n; i++) t[i * 4 + o] = ch[i]; });
+  ch.set(H); blur(6); blur(6);                              // hollows are darker, ridges lighter
+  for (let j = 0, k = 0; j < NZ; j++) for (let i = 0; i < NX; i++, k++) {
+    const dx = (H[i ? k - 1 : k] - H[i < NX - 1 ? k + 1 : k]), dz = (H[j ? k - NX : k] - H[j < NZ - 1 ? k + NX : k]), l = Math.hypot(dx, dz, 2 * CELL);
+    nor[k * 4] = (dx / l * .5 + .5) * 255; nor[k * 4 + 1] = (dz / l * .5 + .5) * 255; nor[k * 4 + 2] = clamp(.72 + (H[k] - ch[k]) * .022, .35, 1) * 255; nor[k * 4 + 3] = RIVD[k] * 4;
+    z2[k * 4 + 2] = MAT[k] ? 255 : 0; z2[k * 4 + 3] = 255;
+  }
+  const road = new THREE.DataTexture(ROAD, RW, RH, THREE.RGFormat, THREE.UnsignedByteType); road.magFilter = THREE.LinearFilter; road.minFilter = THREE.LinearMipmapLinearFilter; road.generateMipmaps = true; road.anisotropy = 4; road.needsUpdate = true;
+  return { height, normal: tex(nor, THREE.RGBAFormat, THREE.UnsignedByteType, 1), z1: tex(z1, THREE.RGBAFormat, THREE.UnsignedByteType, 1), z2: tex(z2, THREE.RGBAFormat, THREE.UnsignedByteType, 1), road };
+}
+export const GLSL = /* glsl */`
+#define GRID vec2(${NX}.0,${NZ}.0)
+#define ORG vec2(${X0.toFixed(1)},${Z0.toFixed(1)})
+uniform highp sampler2D tH;
+float landY(vec2 p){ vec2 f=(p-ORG)/${CELL}.0; if(f.x<0.||f.y<0.||f.x>=GRID.x-1.||f.y>=GRID.y-1.) return -46.; ivec2 i=ivec2(f); f-=vec2(i);
+ return mix(mix(texelFetch(tH,i,0).r,texelFetch(tH,i+ivec2(1,0),0).r,f.x),mix(texelFetch(tH,i+ivec2(0,1),0).r,texelFetch(tH,i+ivec2(1,1),0).r,f.x),f.y);}
+float h21(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z);}
+float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f*=f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){ return vn(p)*.55+vn(p*2.1+7.)*.3+vn(p*4.3+3.)*.15;}`;

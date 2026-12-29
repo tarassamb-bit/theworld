@@ -21,4 +21,7 @@
 - More walls and defenses
 - Connecting the AI agents and the working economy
 
-The code in `src/` is an early draft of an older 2 km island and does not match this map.
+## People
+
+- 30 residents in 18 houses to start: 10 houses in the main village, 5 in the east, 3 in the west. Room for about 100 later.
+- For now they follow simple daily routines with written lines. The AI connection comes later.
