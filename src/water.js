@@ -11,16 +11,16 @@ export function makeWater(T, U) {
  void main(){ vec2 p=vW.xz; float g=landY(p), dep=vW.y-g; ${flow ? 'if(dep<-.3) discard;' : 'if(dep<-.6) discard;'}
  float cd=length(cameraPosition-vW), far=smoothstep(120.,1600.,cd);
  ${flow ? 'vec2 g1=gr(vec2(vF.x*.7,vF.y*.35-uT*(1.1+vS*3.)),uT*.4)*.8;' : 'vec2 g1=gr(p*.22,uT)*.5*(1.-far)+gr(p*.045,uT*.35)*.42*(1.-far*.75)+gr(p*1.1,uT*1.3)*.22*(1.-smoothstep(20.,120.,cd));'}
- vec3 n=normalize(vec3(-g1.x*.32,1.,-g1.y*.32)), v=normalize(cameraPosition-vW);
+ vec3 n=normalize(vec3(-g1.x*.22,1.,-g1.y*.22)), v=normalize(cameraPosition-vW);
  bool under=!gl_FrontFacing; if(under) n=-n;
- vec3 sh=vec3(.10,.62,.60), md=vec3(.022,.33,.46), dp=vec3(.010,.12,.27);
- vec3 col=mix(sh,md,smoothstep(.3,7.,dep)); col=mix(col,dp,smoothstep(6.,34.,dep)); ${flow ? 'col=mix(vec3(.10,.50,.56),vec3(.03,.30,.42),smoothstep(.2,2.,dep));' : ''}
- col*=.07+.93*uDay; float fr=pow(1.-max(0.,dot(n,v)),4.); fr=.03+.55*fr;
- vec3 r=reflect(-v,n); vec3 sky=mix(uFog,uSky,smoothstep(0.,.5,abs(r.y))); col=mix(col,sky,fr);
+ vec3 sh=vec3(.075,.36,.34), md=vec3(.012,.155,.21), dp=vec3(.006,.050,.105);
+ vec3 col=mix(sh,md,smoothstep(.3,7.,dep)); col=mix(col,dp,smoothstep(6.,34.,dep)); ${flow ? 'col=mix(vec3(.075,.21,.18),vec3(.02,.11,.11),smoothstep(.2,2.,dep));' : ''}
+ col*=.07+.93*uDay; float fr=pow(1.-max(0.,dot(n,v)),4.); fr=.025+.72*fr;
+ vec3 r=reflect(-v,n); vec3 sky=mix(uFog,uSky,smoothstep(-.04,.30,abs(r.y))); col=mix(col,sky,fr);
  float sp=pow(max(0.,dot(normalize(uSun+v),n)),mix(420.,130.,far)); col+=uSunC*sp*1.6;
  float fo=0.; ${flow
-      ? 'float st=vn(vec2(vF.x*1.6,vF.y*.45-uT*(1.6+vS*5.))); fo=smoothstep(.62-vS*1.5,.85-vS*1.2,st)*clamp(.25+vS*7.,0.,1.); fo=max(fo,(1.-smoothstep(.0,.7,dep+vn(p*1.1+uT)*.35))*.7);'
-      : 'float w1=sin(dep*2.6+uT*.9+vn(p*.09)*7.)*.5+.5; fo=(1.-smoothstep(.0,2.4,dep))*smoothstep(.55,.95,w1*.7+vn(p*.55+uT*.2)*.5); fo=max(fo,1.-smoothstep(.05,.5,dep+(vn(p*.7+uT*.3)-.5)*.7)); fo=max(fo,smoothstep(.80,.93,vn(p*.16+uT*.09)*vn(p*.5-uT*.12)*1.5)*.35*(1.-far)*smoothstep(8.,20.,dep));'}
+      ? 'float st=vn(vec2(vF.x*1.6,vF.y*.45-uT*(1.6+vS*5.))); st=st*.6+vn(vec2(vF.x*4.6,vF.y*1.5-uT*(2.6+vS*7.)))*.4; fo=smoothstep(.60-vS*.7,.86-vS*.7,st)*clamp(.10+vS*4.,0.,.85); fo=max(fo,(1.-smoothstep(.0,.7,dep+vn(p*1.1+uT)*.35))*.7);'
+      : 'float w1=sin(dep*2.6+uT*.9+vn(p*.09)*7.)*.5+.5; fo=.7*(1.-smoothstep(.0,1.7,dep))*smoothstep(.66,1.0,w1*.7+vn(p*.55+uT*.2)*.5); fo=max(fo,1.-smoothstep(.05,.5,dep+(vn(p*.7+uT*.3)-.5)*.7)); fo=max(fo,smoothstep(.80,.93,vn(p*.16+uT*.09)*vn(p*.5-uT*.12)*1.5)*.18*(1.-far)*smoothstep(8.,20.,dep));'}
  col=mix(col,vec3(.93,.98,1.)*(.12+.88*uDay),clamp(fo,0.,1.)*.9);
  float al=mix(.42,.97,smoothstep(0.,6.5,dep)); al=max(max(al,fo),fr); if(under) al=.8;
  ${FOG} gl_FragColor=vec4(col,al*smoothstep(-.02,.22,dep));
@@ -46,7 +46,7 @@ export function makeWater(T, U) {
   const top = D.lake.y - .3, bot = D.fall.bottom, fg = new THREE.PlaneGeometry(1, 1, 14, 30), fm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: uni(), vertexShader: `varying vec2 vU; varying vec3 vW; void main(){ vU=uv; vW=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}`,
     fragmentShader: `precision highp float; varying vec2 vU; varying vec3 vW; uniform float uT,uFogD,uDay; uniform vec3 uFog; ${w.GLSL}
  void main(){ float d=1.-vU.y, s=vn(vec2(vU.x*26.,d*7./(.35+d*.65)-uT*2.6))*.6+vn(vec2(vU.x*60.,d*11.-uT*4.4))*.4; float e=smoothstep(0.,.12+d*.1,vU.x)*smoothstep(0.,.12+d*.1,1.-vU.x);
- vec3 col=mix(vec3(.30,.68,.80),vec3(.95,.99,1.),smoothstep(.3,.62,s+d*.25))*(.10+.95*uDay); float a=e*smoothstep(.12,.45,s+.3-d*.12)*(1.-smoothstep(.93,1.,d)*.6); ${FOG} gl_FragColor=vec4(col,a*.95);
+ vec3 col=mix(vec3(.30,.68,.80),vec3(.95,.99,1.),smoothstep(.3,.62,s+d*.25))*(.10+.95*uDay); float a=e*smoothstep(.12,.50,s+.22-d*.10)*(1.-smoothstep(.93,1.,d)*.6); ${FOG} gl_FragColor=vec4(col,a*.95);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  }` });

@@ -81,10 +81,13 @@ export function inside(x, y, z) {                          // is this point in a
   return a.some(o => { if (y > o.y1 || y < o.y0) return false; const dx = x - o.x, dz = z - o.z; return o.r !== undefined ? o.r > .8 && Math.hypot(dx, dz) < o.r + .2 : Math.abs(dx * o.c - dz * o.s) < o.hx + .2 && Math.abs(dx * o.s + dz * o.c) < o.hz + .2; });
 }
 const taken = new Map();                                    // ground reserved by buildings, so nothing grows through them
-export const reserve = (x, z, r) => put(taken, { x, z, r }, r + 6);
+export const reserve = (x, z, r, yard = 1) => { put(taken, { x, z, r }, r + 6); if (yard) stamp(x, z, r * 1.5 + 5, 255, 1); };
+export const near = (x, z, r, sx, sz) => { const a = taken.get(key(Math.floor(x / G), Math.floor(z / G))); return !!a && a.some(o => !(Math.abs(o.x - sx) < 1 && Math.abs(o.z - sz) < 1) && Math.hypot(o.x - x, o.z - z) < o.r + r); };
 export const isFree = (x, z, r = 0) => { const a = taken.get(key(Math.floor(x / G), Math.floor(z / G))); return !a || a.every(o => Math.hypot(o.x - x, o.z - z) > o.r + r); };
 
 // ---- roads painted at 1.5 m per pixel
+export const wishes = [], stones = [];                       // trees [kind, x, z, size] and wall pieces [x, z, turn] that buildings ask for
+export const groves = [];                                   // orchards: { x, z, a, b half sizes, r turn, k tree }
 export const plazas = [];                                   // [x, z, radius]
 function paintRoads() {
   const c = document.createElement('canvas'); c.width = RW; c.height = RH; const g = c.getContext('2d', { willReadFrequently: true }), k = RW / W;
@@ -112,7 +115,8 @@ export function textures() {
     z2[k * 4 + 2] = MAT[k] ? 255 : 0; z2[k * 4 + 3] = 255;
   }
   const road = new THREE.DataTexture(ROAD, RW, RH, THREE.RGFormat, THREE.UnsignedByteType); road.magFilter = THREE.LinearFilter; road.minFilter = THREE.LinearMipmapLinearFilter; road.generateMipmaps = true; road.anisotropy = 4; road.needsUpdate = true;
-  return { height, normal: tex(nor, THREE.RGBAFormat, THREE.UnsignedByteType, 1), z1: tex(z1, THREE.RGBAFormat, THREE.UnsignedByteType, 1), z2: tex(z2, THREE.RGBAFormat, THREE.UnsignedByteType, 1), road };
+  const cov = new THREE.DataTexture(cover, CW, CH, THREE.RGFormat, THREE.UnsignedByteType); cov.magFilter = cov.minFilter = THREE.LinearFilter;
+  return { cover: cov, height, normal: tex(nor, THREE.RGBAFormat, THREE.UnsignedByteType, 1), z1: tex(z1, THREE.RGBAFormat, THREE.UnsignedByteType, 1), z2: tex(z2, THREE.RGBAFormat, THREE.UnsignedByteType, 1), road };
 }
 export const GLSL = /* glsl */`
 #define GRID vec2(${NX}.0,${NZ}.0)
@@ -122,4 +126,12 @@ float landY(vec2 p){ vec2 f=(p-ORG)/${CELL}.0; if(f.x<0.||f.y<0.||f.x>=GRID.x-1.
  return mix(mix(texelFetch(tH,i,0).r,texelFetch(tH,i+ivec2(1,0),0).r,f.x),mix(texelFetch(tH,i+ivec2(0,1),0).r,texelFetch(tH,i+ivec2(1,1),0).r,f.x),f.y);}
 float h21(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z);}
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f*=f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
-float fbm(vec2 p){ return vn(p)*.55+vn(p*2.1+7.)*.3+vn(p*4.3+3.)*.15;}`;
+float fbm(vec2 p){ return vn(p)*.55+vn(p*2.1+7.)*.3+vn(p*4.3+3.)*.15;}
+// broad colour changes of the meadows, used by the ground and by the grass that grows on it
+vec3 meadow(vec2 p){ float a=fbm(p*.0045), b=fbm(p*.021+20.); return mix(mix(vec3(.80,1.02,.72),vec3(1.28,1.16,.86),smoothstep(.34,.64,a)),vec3(1.95,1.55,1.05),smoothstep(.56,.80,b)*.55); }
+float tall(vec2 p){ return smoothstep(.36,.68,fbm(p*.013+31.)); }
+// farm parcels: x = kind of crop 0..1, y = metres from the edge, z = position across the rows
+vec3 parcel(vec2 p,out vec2 ax){ vec2 q=mat2(.92,.39,-.39,.92)*p+(vn(p*.008)-.5)*30.; vec2 cs=vec2(74.,52.); float ro=floor(q.y/cs.y); q.x+=h21(vec2(ro,3.))*60.; vec2 id=vec2(floor(q.x/cs.x),ro), lq=fract(q/cs)*cs; float ph=h21(id+.5); bool f=ph>.5; ax=f?vec2(.39,.92):vec2(.92,-.39); return vec3(h21(id+7.7),min(min(lq.x,cs.x-lq.x),min(lq.y,cs.y-lq.y)),f?lq.y:lq.x); }`;
+// R: shade under tree crowns, G: gardens and yards (short grass, no wild plants)
+export const CW = 2048, CH = 1408, cover = new Uint8Array(CW * CH * 2);
+export function stamp(x, z, r, v, ch = 0) { const k = CW / W, cx = (x - X0) * k, cy = (z - Z0) * CH / L, q = r * k; for (let j = Math.max(0, Math.floor(cy - q)); j <= Math.min(CH - 1, cy + q); j++) for (let i = Math.max(0, Math.floor(cx - q)); i <= Math.min(CW - 1, cx + q); i++) { const d = Math.hypot(i + .5 - cx, j + .5 - cy) / q; if (d >= 1) continue; const o = (j * CW + i) * 2 + ch, s = v * (1 - d * d); cover[o] = Math.min(255, ch ? Math.max(cover[o], s * 1.6) : cover[o] + s * (1 - cover[o] / 300)); } }

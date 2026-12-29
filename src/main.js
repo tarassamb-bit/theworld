@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import * as w from './world.js';
+import { loadAssets } from './assets.js';
 import { makeLand } from './land.js';
 import { makeWater } from './water.js';
 import { makeSky } from './sky.js';
@@ -16,13 +17,13 @@ const tick = (n, s) => new Promise(r => { $('fill').style.width = n + '%'; $('st
 boot().catch(e => { console.error(e); $('status').textContent = 'The island could not load here: ' + (e.message || e) + '. Try Chrome, Edge or Safari on a computer.'; });
 
 async function boot() {
-  const u = v => ({ value: v }), U = { time: u(0), night: u(0), day: u(1), sun: u(new THREE.Vector3(0, 1, 0)), sunDir: u(new THREE.Vector3(0, 1, 0)), sunColor: u(new THREE.Color()), zenith: u(new THREE.Color()), fog: u(new THREE.Color()), fogD: u(.000135), focus: u(new THREE.Vector3()), px: u(600) };
-  const gl = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' }); gl.toneMapping = THREE.NeutralToneMapping; gl.toneMappingExposure = 1.0; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap;
+  const u = v => ({ value: v }), U = { time: u(0), night: u(0), day: u(1), sun: u(new THREE.Vector3(0, 1, 0)), sunDir: u(new THREE.Vector3(0, 1, 0)), sunColor: u(new THREE.Color()), zenith: u(new THREE.Color()), fog: u(new THREE.Color()), fogD: u(.000135), focus: u(new THREE.Vector3()), eye: u(new THREE.Vector3()), fwd: u(new THREE.Vector3()), sunL: u(new THREE.Color()), hemiS: u(new THREE.Color()), hemiG: u(new THREE.Color()), px: u(600) };
+  const gl = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' }); gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(58, 1, .3, 16000); scene.fog = new THREE.FogExp2('#fff', U.fogD.value);
-  await tick(12, 'Raising the mountain'); plan(); await w.load(); const T = w.textures();
-  await tick(34, 'Filling the sea'); const land = makeLand(T, U), water = makeWater(T, U), sky = makeSky(scene, U); scene.add(land.group, water.group);
+  await tick(8, 'Loading the island'); const pics = loadAssets(touch); plan(); await w.load(); const art = await pics; U.art = art; await tick(22, 'Raising the mountain'); const T = w.textures();
+  await tick(34, 'Filling the sea'); const land = makeLand(T, U, art), water = makeWater(T, U), sky = makeSky(scene, U); scene.add(land.group, water.group);
   await tick(52, 'Building the villages'); const places = buildPlaces(U, scene);
-  await tick(68, 'Planting the forests'); const nature = makeNature(T, U); scene.add(nature.group);
+  await tick(68, 'Planting the forests'); const nature = makeNature(T, U, art, gl); scene.add(nature.group);
   await tick(84, 'Waking everyone up'); buildPaths([[...SQUARE, 6.4], [...w.map(891, 497), 3.5], [...w.map(178, 670), 3.5]]);
   const crowd = new Crowd(31); scene.add(crowd.mesh); const life = makeLife(U, places, crowd, scene), vehicles = [];
   const colors = ['#e2725b', '#4f9d8f', '#f2b84b', '#5b86b8', '#c9606f', '#7a9e57', '#9b7cc8'];
@@ -90,7 +91,7 @@ async function boot() {
     if (!playing && !D.free) { const a = calm ? 2.2 : 2.2 + now * .035, r = 1500; cam.position.set(-250 + Math.sin(a) * r * 1.35, 560, 60 + Math.cos(a) * r); cam.lookAt(-150, 60, 40); if (innerWidth > 800) cam.setViewOffset(innerWidth, innerHeight, -innerWidth * .16, 0, innerWidth, innerHeight); else cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * .14, innerWidth, innerHeight); } else if (cam.view?.enabled) cam.clearViewOffset();
     if (D.free) { cam.position.set(...D.free[0]); cam.lookAt(...D.free[1]); }
     cam.near = cam.position.y - w.heightAt(cam.position.x, cam.position.z) > 160 ? 3 : .3; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-    const foc = D.free ? v.set(...D.free[1]).clone() : playing ? me.pos : cam.position; U.focus.value.copy(D.free ? foc : playing ? me.pos : cam.position); life.update(dt, now, hour, me.pos); crowd.flush(); places.update(dt, now); sky.update(hour, now, foc); land.update(cam.position, D.hold); water.update(cam.position); nature.update(cam);
+    const foc = D.free ? cam.position.clone().lerp(v.set(...D.free[1]), Math.min(1, 14 / cam.position.distanceTo(v))) : playing ? me.pos : cam.position; U.focus.value.copy(D.free ? foc : playing ? me.pos : cam.position); life.update(dt, now, hour, me.pos); crowd.flush(); places.update(dt, now); sky.update(hour, now, foc); land.update(cam.position, D.hold); water.update(cam.position); U.eye.value.copy(cam.position); cam.getWorldDirection(U.fwd.value); nature.update(cam, foc);
     if ((sec -= dt) < 0) { sec = .22; near.length = 0; if (U.night.value > .05) { for (const l of places.lamps) { const d = (l[0] - foc.x) ** 2 + (l[2] - foc.z) ** 2; if (d < 4900) near.push([d, l]); } near.sort((a, b) => a[0] - b[0]); } glow.forEach((g, i) => { g.intensity = near[i] ? U.night.value * 42 : 0; if (near[i]) g.position.set(near[i][1][0] + .3, near[i][1][1], near[i][1][2]); }); if (playing) hud(); }
     if (playing) labels(); if ((talkT -= dt) < 0 && !$('talk').hidden) $('talk').hidden = true; if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on');
     const h = w.heightAt(me.pos.x, me.pos.z), m = w.matAt(me.pos.x, me.pos.z), lo = Math.max(0, 1 - me.pos.y / 60); snd.update(dt, now, { high: w.clamp(me.pos.y / 500), speed: me.speed, sea: h < 6 || m === w.BEACH ? lo : lo * .22, water: Math.max(w.clamp(1 - Math.hypot(me.pos.x - w.POOL.x, me.pos.y - 150, me.pos.z - w.POOL.z) / 260), w.riverDist(me.pos.x, me.pos.z) < 40 ? .3 : 0), motor: me.ride && me.ride.type !== 'bike', birds: U.day.value > .6 && (m === w.FOREST || m === w.VILLAGE || m === w.FARM) && me.pos.y - h < 60, step: !me.ride && (me.act === 'walk' || me.act === 'run') ? me.speed : 0 });

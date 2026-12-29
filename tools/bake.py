@@ -129,8 +129,14 @@ def erode(h, mask, n, seed):
                         h[j + dj, i + di] -= q * g
             v = math.sqrt(max(0., v * v - dh * .4)); wat *= .975
 emask = smooth(60, 200, H) * .9 + .06; emask[(d < 25) | (flat > .3)] = 0
-before = H.copy(); erode(H, emask, 260000, 3); H = before + nd.gaussian_filter(H - before, 1.1) * .9
+before = H.copy(); erode(H, emask, 420000, 3); H = before + nd.gaussian_filter(H - before, 1.1) * .9
 
+# ---------------------------------------------------------------- rocky detail: ledges, ribs and small bumps
+def rocky(H, keep):
+    gy_, gx_ = np.gradient(nd.gaussian_filter(H, 1.5), CELL); st = np.hypot(gx_, gy_); mk = smooth(.38, .85, st) * smooth(30, 110, H) * keep
+    t = (H + fbm(1 / 170, 3, 210) * 26) / 26; fr = t - np.floor(t); step = (smooth(.18, .82, fr) - fr) * 26 * .62
+    rib = (ridged(1 / 95, 4, 220) - .42) * 26 + fbm(1 / 34, 2, 230) * 4
+    return H + mk * (step + rib) + (1 - flat) * keep * smooth(3, 14, H) * (fbm(1 / 58, 3, 240) * 2.4)
 # ---------------------------------------------------------------- desert dunes and rock tables
 desert = nd.gaussian_filter(((kind == 3) & (MY > 440) & (MY < 660) & (MX > 610)).astype(float), 4)
 dune = np.abs(np.sin((X * .8 + Z * .55) / 34 + fbm(1 / 160, 2, 120) * 3.2)) ** 1.4 * 8
@@ -154,8 +160,9 @@ fdir = (pool - lip) / np.hypot(*(pool - lip)); al = (X - lip[0]) * fdir[0] + (Z 
 jag = fbm(1 / 70, 2, 140) * 14 * smooth(14, 50, ac); al2 = al + jag + ac * ac / 420
 low = FOOT + 1 + ac * .22 + np.maximum(0, -al) * 0
 fallw = (1 - smooth(45, 190, ac)) * (1 - smooth(60, 230, al)) * smooth(-120, -50, al)
-H = lerp(H, np.where(al2 < 0, np.maximum(H, LAKE + 1.2 + ac * .05), 0) + 0, 0)               # (kept simple: only the drop below)
+H = lerp(H, np.maximum(H, LAKE + 1.4 + ac * .05 + fbm(1 / 45, 2, 150) * 5 * smooth(16, 50, ac)), (1 - smooth(55, 170, ac)) * smooth(-190, -70, al) * (al2 <= 0))   # the ledge the water runs over
 H = np.where(al2 > -3, lerp(H, lerp(H + (1 - smooth(10, 60, ac)) * np.maximum(0, LAKE + 1 - H), np.minimum(H, low), smooth(-3, 24, al2)), fallw), H)
+fl_ = np.hypot(X - w(407, 531)[0], Z - w(407, 531)[1]); H = rocky(H, smooth(10, 60, d) * smooth(20, 70, ld) * smooth(26, 80, np.where(al > -40, ac, 999)) * (1 - desert * .9))
 RIV = [(409.5, 534), (425, 556), (470, 580), (520, 585), (556, 610), (572, 655), (561, 690), (566, 712)]
 RIV[0] = tuple((lip + fdir * 27) / S + (CX, CY)); riv = curve(RIV, 6); t = np.linspace(0, 1, len(riv))
 rl = np.interp(t, [0, .06, .22, .40, .55, .72, .9, .97, 1], [FOOT, FOOT - 3, 62, 17, 8.6, 5.2, 1.6, .15, 0])
@@ -164,7 +171,7 @@ rl = np.minimum(rl, nd.gaussian_filter1d(land_r, 5, mode='nearest') - 1.2); rl[:
 rl = nd.gaussian_filter1d(rl, 3, mode='nearest'); rl = np.minimum.accumulate(rl)
 rd, ri = dist_to(riv); lev = rl[ri]; half = 8.5
 bed = np.where(rd < half, lev - 2.0 + (rd / half) ** 2 * .7, lerp(lev - 1.3, lev + 1.5, smooth(half, half + 7, rd)))
-H = np.where(rd < half + 60, lerp(bed, H, smooth(half + 7, half + 60, rd)), H)
+H = np.where((rd < half + 60) & ~((al2 < 5) & (ac < 170) & (al > -220)), lerp(bed, H, smooth(half + 7, half + 60, rd)), H)
 pool = lip + fdir * 27
 pq = np.hypot(X - pool[0], Z - pool[1]); H = np.where(pq < 24, np.minimum(H, FOOT - 3.5 + smooth(12, 24, pq) * 4), H)
 chan = curve([(394, 516), (404.8, 527.8)], 4); cd, _ = dist_to(chan); H = np.where((cd < 16) & (al2 < 3), np.minimum(H, LAKE - 1.6 + smooth(7, 16, cd) * 3.4), H)
