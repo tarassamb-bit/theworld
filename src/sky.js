@@ -25,12 +25,12 @@ export function makeSky(scene, U) {
     vertexShader: `varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position*100.,1.); gl_Position=p.xyww; }`,
     fragmentShader: `precision highp float; varying vec3 vD; uniform vec3 uZen,uFog,uSunD,uSunC; uniform float uNight,uT,uDay; uniform int uN; uniform sampler2D tCl;
  float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z);} float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
- float dens(vec2 p,float t,float l){ vec2 u=p/9000.+uT*vec2(.0011,.0004); vec4 a=textureLod(tCl,u,l), b=textureLod(tCl,u*4.3+t*.05,l+2.); float th=.552+.20*t*t+.06*smoothstep(.15,0.,t); return clamp((a.r-th-(1.-b.g)*.085+.03)*7.,0.,1.); }
+ float dens(vec2 p,float t,float l){ vec2 u=p/9000.+uT*vec2(.0011,.0004); vec4 a=textureLod(tCl,u,l), b=textureLod(tCl,u*4.3+t*.05,l+2.); float th=.552+.10*(1.-smoothstep(.50,.60,textureLod(tCl,u,4.5).r))+.20*t*t+.06*smoothstep(.15,0.,t); return clamp((a.r-th-(1.-b.g)*.085+.03)*7.,0.,1.); }
  void main(){ vec3 d=normalize(vD); float y=max(d.y,0.); vec3 col=mix(uFog,uZen,pow(smoothstep(0.,.55,y),.6)); float a=max(0.,dot(d,uSunD)); col+=uSunC*(pow(a,1600.)*26.+pow(a,120.)*.30+pow(a,9.)*.13)*(1.-uNight);
  float m=max(0.,dot(d,normalize(vec3(-uSunD.x,abs(uSunD.y)+.25,-uSunD.z)))); col+=vec3(.9,.95,1.)*(smoothstep(.99955,.9997,m)*2.2+pow(m,300.)*.16)*uNight;
  vec2 g=floor(d.xz/(abs(d.y)+.35)*230.); float r=h(g), st=step(.9955,r)*(.5+.5*sin(uT*2.+h(g+3.)*40.))*(.4+1.6*h(g+7.)); col+=st*uNight*smoothstep(.02,.3,d.y)*.9; float mw=texture2D(tCl,d.xz/(d.y+.6)*.35+.2).b; col+=vec3(.10,.12,.24)*uNight*smoothstep(.45,.75,mw)*smoothstep(.5,.0,abs(d.x*.6+d.z*.8))*smoothstep(.05,.5,d.y);
  if(d.y>.012){ // cirrus, then puffy clouds with a lit side and a shaded belly
-  float ci=texture2D(tCl,(cameraPosition.xz+d.xz/d.y*2600.)*vec2(.00002,.00006)+uT*.0004).b; col=mix(col,uFog*.5+uSunC*.7,smoothstep(.50,.80,ci)*.35*smoothstep(.05,.35,d.y));
+  float ci=texture2D(tCl,(cameraPosition.xz+d.xz/d.y*2600.)*vec2(.00003,.00005)+uT*.0004).b; col=mix(col,uFog*.5+uSunC*.7,smoothstep(.50,.85,ci)*.24*smoothstep(.05,.35,d.y));
   float lo=760.-min(cameraPosition.y,600.)*.6, hi=lo+560., nz=ign(gl_FragCoord.xy), T=1.; vec3 S=vec3(0.); vec2 sd=uSunD.xz/max(.3,uSunD.y); float l=clamp(log2(lo/d.y/2600.),0.,4.), ph=.62+.9*pow(a,7.)+.10*a;
   for(int i=0;i<26;i++){ if(i>=uN||T<.04) break; float t=(float(i)+nz)/float(uN), hh=mix(lo,hi,t); vec2 p=cameraPosition.xz+d.xz/d.y*mix(lo,hh,mix(.24,1.,smoothstep(.12,.6,d.y))); float k=dens(p,t,l); if(k<.01) continue; float up=dens(p+sd*110.,min(1.,t+.22),l+.5), up2=dens(p+sd*260.,min(1.,t+.5),l+1.); float li=exp(-up*1.5-up2*1.1)*(.45+.55*t); vec3 cc=mix(uZen,uFog,.55)*(.42+.5*t)+uSunC*li*ph*1.15; float al=1.-exp(-k*22./float(uN)); S+=T*al*cc; T*=1.-al; }
   float hz=smoothstep(.012,.14,d.y); vec3 cl=col*T+S; col=mix(col,cl,hz); }

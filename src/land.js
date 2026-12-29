@@ -28,26 +28,26 @@ vec3 rockSide(float l,vec3 q,vec3 dx,vec3 dy,vec3 bw,float s,out vec3 nn){ vec3 
  vec4 a=texture2D(tA,wuv), b=texture2D(tB,wuv); a=pow(a,vec4(2.))+1e-4; b.xy=pow(b.xy,vec2(2.)); float sum=dot(a,vec4(1.))+b.x+b.y; a/=sum; b.xy/=sum; { float k=b.y*smoothstep(5.5,8.5,vW.y+n2*3.); b.y-=k; a.r+=k; }
  vec2 cov=texture2D(tC,(p-ORG)/vec2(${w.W.toFixed(1)},${w.L.toFixed(1)})).rg; float can=cov.r; vec4 r=texture2D(tR,(p-ORG)/vec2(${w.W.toFixed(1)},${w.L.toFixed(1)}));
  vec3 md=meadow(p); float yard=cov.g; md=mix(md,vec3(.95,1.12,.8),yard*.7);
- float high=smoothstep(150.,330.,vW.y), cliff=smoothstep(.17,.34,slope+(n2-.5)*.10+(n3-.5)*.06+a.a*.05+high*.05), river=1.-smoothstep(9.,17.,nt.a*63.75+n2*5.), shore=1.-smoothstep(.7,2.8,vW.y+n2*1.6);
+ float high=smoothstep(150.,330.,vW.y), cliff=smoothstep(.24,.40,slope+(n2-.5)*.10+(n3-.5)*.06+a.a*.05+high*.05), river=1.-smoothstep(9.,17.,nt.a*63.75+n2*5.), shore=1.-smoothstep(.7,2.8,vW.y+n2*1.6);
  float lit=clamp(smoothstep(.16,.55,can+(n2-.5)*.3+(n3-.5)*.2)*.9*(a.g+a.r*.5+a.a*.6)+a.g*.12,0.,1.); float rd=smoothstep(.36,.62,r.r+(n3-.5)*.30+(n2-.5)*.10), pv=smoothstep(.4,.56,r.g+(n3-.5)*.12), crownF=smoothstep(.955,1.,r.r)*smoothstep(.40,.62,n2+n3*.3);
- vec2 ax; vec3 pc=parcel(p,ax); float fld=b.x*smoothstep(1.,2.2,pc.y+n3)*(1.-smoothstep(.05,.11,slope))*(1.-smoothstep(.15,.4,yard)); float row=sin(pc.z*2.5133)*.5+.5; row=mix(.5,row,1.-smoothstep(90.,300.,dist));
+ vec2 ax; vec3 pc=parcel(p,ax); float fld=b.x*smoothstep(1.,2.2,pc.y+n3)*(1.-smoothstep(.05,.11,slope))*(1.-smoothstep(.15,.4,yard))*smoothstep(12.,22.,nt.a*63.75+n2*4.); float row=sin(pc.z*2.5133)*.5+.5; row=mix(.5,row,1.-smoothstep(90.,300.,dist));
  aC=vec3(0.); aN=vec2(0.); aS=1e-5;
  float open=(1.-cliff)*(1.-rd*.96)*(1.-pv)*(1.-river);
- float gw=(a.r+a.g+b.x+a.a*(1.-high))*(1.-lit)*open*(1.-shore)*(1.-fld*.9); lay(0.,gw,p,dx,dy,.42,md*vec3(1.04,1.12,.98)*(.92+.3*n3),nearF);
+ float gw=(a.r+a.g+b.x+a.a*(1.-high))*(1.-lit)*open*(1.-shore)*(1.-fld*.9); lay(0.,gw,p,dx,dy,.42,md*vec3(1.08,1.0,.86)*(.90+.3*n3),nearF);
  lay(1.,lit*open*(1.-fld),p,dx,dy,.36,vec3(1.9,1.75,1.5),nearF);
  lay(7.,(a.a*.8+smoothstep(.10,.2,slope)*(1.-a.b-b.y)*.8+gw*smoothstep(.55,.75,n1)*.5)*open*(1.-lit)*(1.-fld),p,dx,dy,.11,vec3(1.5,1.55,1.2)*mix(vec3(1.),md,.5),nearF);
  lay(2.,(b.y+a.b*(1.-smoothstep(.10,.2,slope))+shore*(1.-b.y))*(1.-cliff*(1.-a.b*.4))*(1.-rd*.6),p,dx,dy,.30,mix(vec3(.92,.96,1.06),vec3(1.0,.93,.80),a.b)*(.92+.2*n1),nearF);
  lay(5.,rd*(1.-pv)*(1.-crownF*.8)+fld*.55,p,dx,dy,.40,mix(vec3(1.25,1.55,1.95),vec3(.9,.78,.68),fld),nearF); lay(0.,rd*crownF*.9,p,dx,dy,.5,md,nearF);
- lay(8.,pv,p,dx,dy,.30,vec3(.92,.86,.76),max(nearF,.3)); lay(4.,river*step(.1,vW.y),p,dx,dy,.5,vec3(1.3),nearF);
+ lay(8.,pv,p,dx,dy,.30,vec3(.92,.86,.76),max(nearF,.3)); lay(4.,river*smoothstep(-1.6,1.2,vW.y),p,dx,dy,.5,vec3(1.3),nearF);
  vec3 col=aC/aS; vec3 tn=vec3(aN.x,0.,aN.y)/aS*1.15*nearF;
  // crops
  if(fld>.02){ float k=pc.x; vec3 cr=k<.26?mix(C(150.,112.,48.),C(206.,170.,88.),row):k<.42?mix(C(70.,92.,34.),C(112.,136.,52.),row):k<.54?mix(C(84.,62.,44.),C(122.,94.,68.),row):k<.70?mix(C(98.,96.,66.),C(118.,92.,150.),smoothstep(.3,.8,row)):k<.82?mix(C(84.,92.,36.),C(196.,162.,44.),row*.8):mix(C(120.,98.,68.),C(82.,104.,42.),smoothstep(.4,.8,row)); col=mix(col,cr*(.8+.4*n3)*(.85+.3*n2),fld*mix(.8,.45,nearF)); }
  // bare rock on steep ground, in three sizes
  float des=a.b; float rk=cliff*(1.-pv)*(1.-rd*.6); if(rk>.02){ vec3 bw=pow(abs(sn),vec3(4.)); bw/=bw.x+bw.y+bw.z; vec3 q=vW+vec3(n1,n2,n1)*3.; vec3 nA,nB,nC; float warm=(1.-smoothstep(60.,170.,vW.y)); float L=des>.3?6.:3.;
   vec3 c2=rockSide(L,q,Dx,Dy,bw,.045,nB), c3=rockSide(L,q*vec3(1.,.55,1.)+11.,Dx,Dy,bw,.0085,nC); vec3 rc=c2*.55+c3*.45; vec3 rn=nB*.9+nC*1.1; if(nearF>.02){ vec3 c1=rockSide(L,q,Dx,Dy,bw,.27,nA); rc=mix(rc,c1,.5*nearF); rn+=nA*.8*nearF; }
-  float g=dot(rc,vec3(.33)); rc=mix(vec3(g),rc,des>.3?.38:.45); rc=pow(rc*3.2,vec3(1.25))/3.2; float band=sin(vW.y*(des>.3?.45:.16)+n1*7.+n2*(des>.3?4.:1.5))*.5+.5; rc*=mix(.82,1.16,band*.6+.2+n3*.2); vec3 tint=des>.3?mix(vec3(1.25,1.02,.84),vec3(1.5,1.28,1.05),band):mix(vec3(1.62,1.62,1.66),vec3(2.15,1.92,1.62),warm); rc*=tint;
-  float mossy=smoothstep(.55,.75,n1+n3*.12)*(1.-des)*smoothstep(.62,.3,slope)*(1.-smoothstep(260.,380.,vW.y)); rc=mix(rc,vec3(.075,.10,.03)*(.7+n3*.7),mossy*.6); col=mix(col,rc,rk); tn=mix(tn,rn*1.25,rk); }
- float snow=smoothstep(385.,455.,vW.y+(n1-.5)*170.+(n2-.5)*50.+(n3-.5)*14.)*(1.-smoothstep(.30,.50,slope)); col=mix(col,vec3(.80,.86,.93),snow); tn*=1.-snow*.75;
+  float g=dot(rc,vec3(.33)); rc=mix(vec3(g),rc,des>.3?.38:.45); rc=pow(rc*3.2,vec3(1.25))/3.2; float band=sin(vW.y*(des>.3?.45:.16)+n1*7.+n2*(des>.3?4.:1.5))*.5+.5; rc*=mix(.82,1.16,band*.6+.2+n3*.2); if(des<.3){ float ly=vW.y+n1*26.+n2*5., st=vn(vec2(ly*.55,n1*3.)), cr=vn(vec2((p.x*.8+p.y*.6)*.13+n2*2.2+n1*9.+sin(vW.y*.07)*.5,(p.y*.8-p.x*.6)*.13+ly*.05)); rc*=mix(1.,mix(.72,1.16,smoothstep(.2,.75,st)),.35+.65*smoothstep(.35,.65,n1))*mix(1.,mix(.66,1.14,smoothstep(.2,.6,cr)),smoothstep(.28,.6,slope)); } vec3 tint=des>.3?mix(vec3(1.25,1.02,.84),vec3(1.5,1.28,1.05),band):mix(vec3(1.70,1.72,1.80),vec3(1.95,1.88,1.74),warm); rc*=tint;
+  float mossy=smoothstep(.40,.66,n1+n3*.14+(n2-.5)*.2)*(1.-des)*smoothstep(.70,.34,slope)*(1.-smoothstep(230.,350.,vW.y)); rc=mix(rc,vec3(.075,.105,.032)*(.7+n3*.7),mossy*.8); col=mix(col,rc,rk); tn=mix(tn,rn*1.25,rk); }
+ float snow=smoothstep(330.,410.,vW.y+(n1-.5)*150.+(n2-.5)*50.+(n3-.5)*14.)*(1.-smoothstep(.38,.58,slope)); col=mix(col,vec3(.80,.86,.93),snow); tn*=1.-snow*.75;
  col*=mix(1.,.45,smoothstep(.0,.8,can)*(1.-.62*nearF)); col*=mix(1.,.72,shore*smoothstep(1.3,.1,vW.y)*step(.0,vW.y));
  if(vW.y<.1){ vec3 bed=mix(col*.8,C(58.,84.,60.),smoothstep(.5,.72,fbm(p*.03+9.))*smoothstep(-1.,-5.,vW.y)); col=bed*mix(1.,.40,smoothstep(-3.,-28.,vW.y)); }
  col*=.9+.2*n2; col*=mix(.55,1.1,smoothstep(.38,.95,nt.b));

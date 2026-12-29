@@ -60,9 +60,9 @@ def curve(p, step, k=3):
 
 # ---------------------------------------------------------------- broad shape
 ctrl = [  # map x, map y, height in metres of the land there
- (545,470,11),(580,500,11),(545,560,13),(600,560,13),(560,640,10),(520,690,8),(600,690,7),(480,640,26),(500,440,24),
+ (545,470,11),(580,500,11),(545,560,13),(600,560,13),(560,640,10),(520,690,8),(600,690,7),(480,640,24),(500,440,24),(500,540,14),(470,560,22),
  (440,400,46),(420,350,44),(440,310,34),(470,285,22),(660,300,36),(690,330,42),(630,285,22),(645,420,14),
- (330,360,70),(250,400,110),(150,520,95),(150,600,60),(160,680,42),(150,740,46),(250,760,60),(330,800,66),(400,770,60),(450,770,48),(490,745,16),
+ (330,360,62),(250,400,80),(150,520,70),(150,600,56),(160,680,42),(150,740,46),(250,760,60),(330,800,66),(400,770,60),(450,770,48),(490,745,16),
  (400,680,48),(330,680,74),(640,600,22),(715,575,28),(700,650,24),(760,690,46),(830,680,54),(890,620,50),
  (760,500,74),(810,500,132),(840,540,118),(780,440,92),(840,420,60),(905,480,30),(930,470,26),(930,560,40),(900,400,30),
  (950,400,38),(1000,340,44),(1050,280,48),(1100,215,56),(760,360,52),(700,440,46),(720,520,34)]
@@ -75,13 +75,29 @@ flat = np.exp(-(((MX - 565) / 75) ** 2 + ((MY - 540) / 95) ** 2) ** 2) + np.exp(
 flat = np.clip(flat, 0, 1)
 T = T + (fbm(1 / 520, 4, 5) * 26 + fbm(1 / 140, 3, 25) * 7) * (1 - flat * .93) * smooth(8, 45, T + 6)
 
-# the great mountain
-wx, wy = MX + fbm(1 / 700, 3, 40) * 26, MY + fbm(1 / 700, 3, 50) * 26
-def peak(px, py, rx, ry, h, p):
-    q = np.hypot((wx - px) / rx, (wy - py) / ry); return h * np.clip(1 - q, 0, 1) ** p
-R = ridged(1 / 620, 5, 60)
-M = np.maximum.reduce([peak(238, 512, 175, 160, 560, 1.25), peak(196, 560, 105, 100, 330, 1.2), peak(292, 440, 120, 90, 330, 1.2), peak(330, 600, 120, 85, 210, 1.2)])
-H = T + M * (.62 + .55 * R)
+# the great mountain: one summit, long ridges that run down from it, valleys in between, the lake held in their arms
+RIDGES = [  # map x, map y, height of the crest there
+ [(236,512,512),(262,486,408),(292,458,338),(330,432,276),(372,424,238),(410,430,214),(436,446,160),(466,474,50)],
+ [(236,512,512),(214,540,420),(190,566,318),(162,594,180),(146,612,96)],
+ [(236,512,512),(266,540,392),(296,560,316),(330,584,262),(368,590,222),(402,598,150),(440,620,44)],
+ [(236,512,512),(214,480,412),(204,440,332),(214,400,240),(236,366,160)],
+ [(236,512,512),(196,516,368),(150,512,236),(112,520,130)],
+ [(266,540,392),(262,574,288),(246,602,196),(232,640,104)],
+ [(330,584,262),(334,620,196),(322,660,122)], [(292,458,338),(286,420,262),(296,380,176)], [(190,566,318),(204,598,196),(200,620,104)],
+ [(372,424,238),(384,392,158),(392,362,92)], [(204,440,332),(168,448,236),(134,462,140)], [(410,430,214),(414,470,196),(424,498,170),(444,516,110),(466,532,54)],
+ [(368,590,222),(392,566,192),(408,562,162),(428,582,98),(446,600,56)]]
+wx, wz = X + fbm(1 / 330, 3, 40) * 58, Z + fbm(1 / 330, 3, 50) * 58
+rib = ridged(1 / 300, 3, 60); M = np.full(X.shape, -60.)
+def smax(a, b, k): e = np.clip(.5 + .5 * (a - b) / k, 0, 1); return lerp(b, a, e) + k * e * (1 - e) * .5
+for line in RIDGES:
+    top = np.full(X.shape, -60.)
+    for (ax, ay, ah), (bx, by, bh) in zip(line, line[1:]):
+        a_, b_ = w(ax, ay), w(bx, by); ux, uz = b_[0] - a_[0], b_[1] - a_[1]
+        t = np.clip(((wx - a_[0]) * ux + (wz - a_[1]) * uz) / (ux * ux + uz * uz), 0, 1); q = np.hypot(wx - a_[0] - ux * t, wz - a_[1] - uz * t)
+        hr = ah + (bh - ah) * t; hr = hr + (rib - .45) * 34 * smooth(90, 300, hr); wide = np.maximum(hr - 14, 20) * 1.6
+        f = np.clip(q * (1.10 - .26 * rib * smooth(0, 90, q)) / wide, 0, 1); top = np.maximum(top, 14 + (hr - 14) * (1 - f) ** 1.42)
+    M = smax(M, top, 16)
+H = smax(T, M, 30)
 
 # ---------------------------------------------------------------- coast: cliffs or beaches
 beach = np.clip(1.25 - bayd / 210, 0, 1) * (MY > 300)
@@ -131,12 +147,26 @@ def erode(h, mask, n, seed):
                         h[j + dj, i + di] -= q * g
             v = math.sqrt(max(0., v * v - dh * .4)); wat *= .975
 emask = smooth(60, 200, H) * .9 + .06; emask[(d < 25) | (flat > .3)] = 0
-before = H.copy(); erode(H, emask, 420000, 3); H = before + nd.gaussian_filter(H - before, 1.1) * .9
+@njit(cache=False)
+def slide(h, lim, n):          # loose rock slides until no slope is steeper than lim (metres per metre)
+    nz, nx = h.shape
+    for _ in range(n):
+        g = h.copy()
+        for j in range(1, nz - 1):
+            for i in range(1, nx - 1):
+                if h[j, i] < 12: continue
+                for dj, di, L in ((0, 1, 1.), (1, 0, 1.), (0, -1, 1.), (-1, 0, 1.), (1, 1, 1.414), (1, -1, 1.414), (-1, 1, 1.414), (-1, -1, 1.414)):
+                    e = h[j, i] - h[j + dj, i + di] - lim[j, i] * L * CELL
+                    if e > 0 and h[j + dj, i + di] > 6: g[j, i] -= e * .11; g[j + dj, i + di] += e * .11
+        h[:] = g
+steep = .95 + .42 * smooth(-.25, .35, fbm(1 / 240, 2, 170)) + .25 * smooth(300, 430, H)
+slide(H, steep, 90)
+before = H.copy(); erode(H, emask, 520000, 3); H = before + nd.gaussian_filter(H - before, 1.2) * .8; slide(H, steep + .1, 60)
 
 # ---------------------------------------------------------------- rocky detail: ledges, ribs and small bumps
 def rocky(H, keep):
     gy_, gx_ = np.gradient(nd.gaussian_filter(H, 1.5), CELL); st = np.hypot(gx_, gy_); mk = smooth(.38, .85, st) * smooth(30, 110, H) * keep
-    t = (H + fbm(1 / 170, 3, 210) * 26) / 26; fr = t - np.floor(t); step = (smooth(.18, .82, fr) - fr) * 26 * .62
+    t = (H + fbm(1 / 170, 3, 210) * 26) / 26; fr = t - np.floor(t); step = (smooth(.18, .82, fr) - fr) * 26 * .26
     rib = (ridged(1 / 95, 4, 220) - .42) * 26 + fbm(1 / 34, 2, 230) * 4
     return H + mk * (step + rib) + (1 - flat) * keep * smooth(3, 14, H) * (fbm(1 / 58, 3, 240) * 2.4)
 # ---------------------------------------------------------------- desert dunes and rock tables
@@ -151,32 +181,36 @@ for px, py, r, h in MESAS:
 # ---------------------------------------------------------------- lake, waterfall, river
 def dist_to(line, limit=1e9):
     from scipy.spatial import cKDTree
-    q, i = cKDTree(line).query(np.c_[X.ravel(), Z.ravel()], distance_upper_bound=90, workers=-1); return np.minimum(q, 999).reshape(X.shape), np.minimum(i, len(line) - 1).reshape(X.shape)
-LAKE, FOOT = 212.0, 96.0
-lc = np.array(w(366, 500)); lq = np.hypot((X - lc[0]) / 205, (Z - lc[1]) / 140); ang = np.arctan2(Z - lc[1], X - lc[0])
-lq = lq * (1 + .07 * np.sin(3 * ang + 1) + .05 * np.sin(5 * ang)); ld = (lq - 1) * 165        # ~metres outside the shore
-basin = np.where(ld < 0, LAKE - np.minimum(14, -ld * .16) - .3, LAKE + .5 + ld * .12)
-H = lerp(H, basin, 1 - smooth(16, 150, ld))
+    q, i = cKDTree(line).query(np.c_[X.ravel(), Z.ravel()], distance_upper_bound=310, workers=-1); return np.minimum(q, 999).reshape(X.shape), np.minimum(i, len(line) - 1).reshape(X.shape)
+LAKE, FOOT, LRX, LRZ = 165.0, 62.0, 137.0, 94.0
+lc = np.array(w(366, 500)); lq = np.hypot((X - lc[0]) / LRX, (Z - lc[1]) / LRZ); ang = np.arctan2(Z - lc[1], X - lc[0])
+lq = lq * (1 + .07 * np.sin(3 * ang + 1) + .05 * np.sin(5 * ang)); ld = (lq - 1) * 110        # ~metres outside the shore
+basin = np.where(ld < 0, LAKE - np.minimum(14, -ld * .16) - .3, LAKE + .5 + ld * .16)
+H = lerp(H, basin, 1 - smooth(9, 74, ld))
 lip, pool = np.array(w(404.5, 527.5)), np.array(w(409.5, 534))
 fdir = (pool - lip) / np.hypot(*(pool - lip)); al = (X - lip[0]) * fdir[0] + (Z - lip[1]) * fdir[1]; ac = np.abs((X - lip[0]) * fdir[1] - (Z - lip[1]) * fdir[0])
-jag = fbm(1 / 70, 2, 140) * 14 * smooth(14, 50, ac); al2 = al + jag + ac * ac / 420
-low = FOOT + 1 + ac * .22 + np.maximum(0, -al) * 0
-fallw = (1 - smooth(45, 190, ac)) * (1 - smooth(60, 230, al)) * smooth(-120, -50, al)
-H = lerp(H, np.maximum(H, LAKE + 1.4 + ac * .05 + fbm(1 / 45, 2, 150) * 5 * smooth(16, 50, ac)), (1 - smooth(55, 170, ac)) * smooth(-190, -70, al) * (al2 <= 0))   # the ledge the water runs over
-H = np.where(al2 > -3, lerp(H, lerp(H + (1 - smooth(10, 60, ac)) * np.maximum(0, LAKE + 1 - H), np.minimum(H, low), smooth(-3, 24, al2)), fallw), H)
+jag = fbm(1 / 46, 3, 140) * 26 * smooth(12, 46, ac); al2 = al + jag + 7 * np.sin(ac / 9 + fbm(1 / 60, 2, 160) * 5) * smooth(14, 34, ac) - np.minimum(ac * ac / 210, 60)       # a horseshoe: the walls reach out on both sides of the pool
+low = FOOT + 1.2 + np.maximum(0, ac - 26) * .42 - np.maximum(0, al - 40) * .10
+fallw = (1 - smooth(60, 128, ac)) * (1 - smooth(70, 200, al)) * smooth(-120, -50, al)
+H = lerp(H, np.maximum(H, LAKE + 1.4 + np.maximum(0, ac - 14) * .16 + fbm(1 / 45, 2, 150) * 9 * smooth(16, 50, ac)), (1 - smooth(60, 120, ac)) * smooth(-190, -70, al) * (al2 <= 0))   # the ledge the water runs over
+H = np.where(al2 > -3, lerp(H, lerp(H + (1 - smooth(10, 60, ac)) * np.maximum(0, LAKE + 1 - H), np.minimum(H, low), smooth(-3, 20, al2) * .72 + smooth(16, 52, al2) * .28), fallw), H)
 fl_ = np.hypot(X - w(407, 531)[0], Z - w(407, 531)[1]); H = rocky(H, smooth(10, 60, d) * smooth(20, 70, ld) * smooth(26, 80, np.where(al > -40, ac, 999)) * (1 - desert * .9))
-RIV = [(409.5, 534), (425, 556), (470, 580), (520, 585), (556, 610), (572, 655), (561, 690), (566, 712)]
+RIV = [(409.5, 534), (424, 552), (446, 561), (472, 581), (505, 578), (535, 588), (556, 610), (573, 652), (560, 690), (566, 712)]
 RIV[0] = tuple((lip + fdir * 27) / S + (CX, CY)); riv = curve(RIV, 6); t = np.linspace(0, 1, len(riv))
-rl = np.interp(t, [0, .06, .22, .40, .55, .72, .9, .97, 1], [FOOT, FOOT - 3, 62, 17, 8.6, 5.2, 1.6, .15, 0])
+rl = np.interp(t, [0, .05, .14, .26, .40, .55, .72, .9, .97, 1], [FOOT, FOOT - 3, 46, 28, 14.5, 9, 5.4, 1.6, .15, 0])
 land_r = nd.map_coordinates(H, [(riv[:, 1] - gz[0]) / CELL, (riv[:, 0] - gx[0]) / CELL], order=1)
-rl = np.minimum(rl, nd.gaussian_filter1d(land_r, 5, mode='nearest') - 1.2); rl[:4] = FOOT; rl = np.maximum(rl, np.interp(t, [0, .9, .97, 1], [6, 1.6, .15, 0]))
+rl = np.minimum(rl, nd.gaussian_filter1d(land_r, 5, mode='nearest') - 1.2); rl[:5] = FOOT; rl = np.maximum(rl, np.interp(t, [0, .9, .97, 1], [6, 1.6, .15, 0]))
 rl = nd.gaussian_filter1d(rl, 3, mode='nearest'); rl = np.minimum.accumulate(rl)
-rd, ri = dist_to(riv); lev = rl[ri]; half = 8.5
-bed = np.where(rd < half, lev - 2.0 + (rd / half) ** 2 * .7, lerp(lev - 1.3, lev + 1.5, smooth(half, half + 7, rd)))
-H = np.where((rd < half + 60) & ~((al2 < 5) & (ac < 170) & (al > -220)), lerp(bed, H, smooth(half + 7, half + 60, rd)), H)
+rw = np.interp(t, [0, .1, .4, .75, .9, 1], [13, 12, 15, 18, 22, 30]); rw = rw * (1 + .12 * np.sin(np.arange(len(t)) * .21))        # half width of the water in metres
+rd, ri = dist_to(riv); lev, half = rl[ri], rw[ri]
+bed = np.where(rd < half, lev - 2.4 + (rd / half) ** 2 * 1.1, lerp(lev - 1.3, lev + 1.5, smooth(half, half + 7, rd)))
+wall = (al2 < 14) & (ac < 170) & (al > -220)
+H = np.where(~wall & (rd < 300), np.minimum(H, lev + 1.5 + np.maximum(0, rd - half - 7) * .10 + (np.maximum(0, rd - half - 12) / 13) ** 1.9), H)     # an open valley with gentle sides
+H = np.where((rd < half + 60) & ~wall, lerp(bed, H, smooth(half + 7, half + 60, rd)), H)
+rd = np.where(rd < half, rd / half * 8.5, rd - half + 8.5)       # from here on: as if the river were 8.5 m to each side
 pool = lip + fdir * 27
-pq = np.hypot(X - pool[0], Z - pool[1]); H = np.where(pq < 24, np.minimum(H, FOOT - 3.5 + smooth(12, 24, pq) * 4), H)
-chan = curve([(394, 516), (404.8, 527.8)], 4); cd, _ = dist_to(chan); H = np.where((cd < 16) & (al2 < 3), np.minimum(H, LAKE - 1.6 + smooth(7, 16, cd) * 3.4), H)
+pq = np.hypot(X - pool[0], Z - pool[1]); H = np.where(pq < 36, np.minimum(H, FOOT - 4 + smooth(18, 36, pq) * 5.2), H)
+chan = curve([(394, 516), (404.8, 527.8)], 4); cd, _ = dist_to(chan); H = np.where((cd < 24) & (al2 < 3), np.minimum(H, LAKE - 1.8 + smooth(11, 24, cd) * 3.6), H)
 
 # ---------------------------------------------------------------- roads and trails, pressed gently into the land
 ROADS = {
@@ -192,7 +226,7 @@ ROADS = {
  'trail': [
   [(240,622),(292,592),(330,560),(338,532)], [(338,532),(318,508),(324,474),(366,462),(412,478),(408,512)],
   [(324,474),(290,442),(240,430),(196,452),(176,500),(190,545),(228,556),(262,540),(272,508),(256,482),(228,484),(222,506),(236,513)],
-  [(545,600),(500,604),(462,596),(430,570),(420,552)], [(402,742),(440,740),(486,742),(520,728),(552,712)],
+  [(535,607),(500,606),(470,604),(444,588),(428,572),(414,559)], [(402,742),(440,740),(486,742),(520,728),(552,712)],
   [(632,684),(610,700),(585,706)], [(560,455),(500,450),(462,420),(446,370),(440,322),(458,292)], [(668,372),(668,330),(655,298),(640,287)],
   [(840,578),(836,548),(812,520),(806,496)], ex['loop'][::4] + [ex['loop'][-1]]]}
 near = np.full(H.shape, 1e9); wt = np.zeros_like(H); tgt = np.zeros_like(H); roadd = np.full(H.shape, 255.)
@@ -203,7 +237,7 @@ for typ, hw, sm in (('road', 4.2, 34), ('street', 3.2, 16), ('trail', 1.5, 9)):
     for pts in ROADS[typ]:
         ln = curve(pts, 4); y = sample(ln[:, 0], ln[:, 1]); rdist, ridx = dist_to(riv)
         from scipy.spatial import cKDTree
-        dr, ir = cKDTree(riv).query(ln); wet = dr < half + 6
+        dr, ir = cKDTree(riv).query(ln); wet = dr < rw[ir] + 6
         if wet.any() and typ != 'trail' or (wet.any() and typ == 'trail' and (dr < 3).any()):
             a, b = np.flatnonzero(wet)[[0, -1]]; a = max(0, a - 2); b = min(len(ln) - 1, b + 2)
             top = max(y[a], y[b], rl[ir[(a + b) // 2]] + 2.2); y[a:b + 1] = top
@@ -211,8 +245,8 @@ for typ, hw, sm in (('road', 4.2, 34), ('street', 3.2, 16), ('trail', 1.5, 9)):
         y = nd.gaussian_filter1d(y, sm, mode='nearest') if len(y) > 8 else y
         y = np.maximum(y, 1.6)
         q, i = dist_to(ln); yy = y[i]
-        edge = hw + 1; bl = 26 if typ == 'road' else 15 if typ == 'street' else 9
-        a_ = (1 - smooth(edge + 2, edge + bl, q)) * smooth(half + 1, half + 9, rd) * (1 - (ld < 6))
+        edge = hw + 1; bl = 26 if typ == 'road' else 15 if typ == 'street' else 15
+        a_ = (1 - smooth(edge + 2, edge + bl, q)) * smooth(9.5, 17.5, rd) * (1 - (ld < 6))
         H = lerp(H, yy, np.where(q < edge + bl, a_, 0)); roadd = np.minimum(roadd, q - hw)
         lines.append(dict(t=typ, w=hw, p=np.round(ln[::2] if (len(ln) % 2) else np.r_[ln[::2], ln[-1:]], 1).ravel().tolist()))
 for br in bridges:   # settle bridge height on the finished land
@@ -223,7 +257,10 @@ PADS = [(572,512,24,None),(402,745,30,None),(905,500,20,None),(1090,215,13,None)
 for px, py, r, h in PADS:
     q = np.hypot(X - w(px, py)[0], Z - w(px, py)[1]); lv = h or float(sample(*w(px, py))[0])
     H = lerp(H, lv, (1 - smooth(r, r * 2 + 6, q)))
-H = np.where(d <= 0, np.minimum(H, -.05), np.maximum(H, .08))
+md_, _ = dist_to(curve([(562, 684), (566, 712), (569, 728), (572, 748)], 4))      # the river mouth stays open to the sea
+mouth = (md_ < 60) & (MY > 684); H = np.where(mouth, np.minimum(H, -2.2 + (1 - smooth(684, 710, MY)) * 5 + smooth(16, 34, md_) * 3.2 + np.maximum(0, md_ - 34) * .12), H)
+wetb = (rd < 13) | (mouth & (md_ < 40))
+H = np.where(d <= 0, np.minimum(H, -.05), np.where(wetb, H, np.maximum(H, .08)))
 
 # ---------------------------------------------------------------- write
 q = np.clip(np.round((H + 60) / .02), 0, 65535).astype(np.uint16)
@@ -235,9 +272,9 @@ aux = np.concatenate([mat.astype(np.uint8).ravel(), np.clip(np.round((roadd + 8)
 z = lambda b: base64.b64encode(zlib.compress(b, 9)).decode()
 shore_l = []
 for a in np.linspace(0, 2 * np.pi, 60, endpoint=False):
-    rr = 1 / (1 + .07 * np.sin(3 * a + 1) + .05 * np.sin(5 * a)); shore_l += [round(lc[0] + 205 * rr * math.cos(a), 1), round(lc[1] + 140 * rr * math.sin(a), 1)]
-data = dict(cell=CELL, nx=NX, nz=NZ, scale=S, cx=CX, cy=CY, lake=dict(y=LAKE, c=lc.round(1).tolist(), shore=shore_l), fall=dict(lip=lip.round(2).tolist(), foot=pool.round(2).tolist(), top=LAKE - .3, bottom=FOOT),
-  river=np.c_[riv, rl].round(2)[::2].ravel().tolist(), lines=lines, bridges=[[round(v, 2) for v in b] for b in bridges],
+    rr = 1 / (1 + .07 * np.sin(3 * a + 1) + .05 * np.sin(5 * a)); shore_l += [round(lc[0] + LRX * rr * math.cos(a), 1), round(lc[1] + LRZ * rr * math.sin(a), 1)]
+data = dict(cell=CELL, nx=NX, nz=NZ, scale=S, cx=CX, cy=CY, lake=dict(y=LAKE, rx=LRX, rz=LRZ, c=lc.round(1).tolist(), shore=shore_l), fall=dict(lip=lip.round(2).tolist(), foot=pool.round(2).tolist(), top=LAKE - .3, bottom=FOOT),
+  river=np.c_[riv, rl].round(2)[::2].ravel().tolist(), wide=rw[::2].round(1).tolist(), lines=lines, bridges=[[round(v, 2) for v in b] for b in bridges],
   wall=[[round(v, 1) for v in w(*p)] for p in ex['wall']])
 open(f'{HERE}/../src/world-data.js', 'w').write('// Baked by tools/bake.py from the approved map. Do not edit by hand.\nexport const DATA = ' + json.dumps(data, separators=(',', ':')) + ';\nexport const HEIGHTS = "' + z(raw) + '";\nexport const AUX = "' + z(aux) + '";\n')
 print('peak', H.max(), 'bridges', bridges, os.path.getsize(f'{HERE}/../src/world-data.js') // 1024, 'KB')
@@ -246,5 +283,5 @@ if os.environ.get('PREVIEW'):
     gy, gx_ = np.gradient(H, CELL); sh = np.clip(.65 - .45 * gx_ - .45 * gy, .15, 1.3)
     pal = np.array([[70, 160, 200], [235, 120, 110], [70, 150, 80], [240, 200, 110], [160, 150, 160], [160, 205, 100], [250, 225, 150]])
     im = pal[mat] * sh[..., None]; im = np.where((H < 0)[..., None], np.array([40, 110, 160]) + np.clip(H, -40, 0)[..., None] * 1.5 + 30, im)
-    im[(rd < half) & land] = [60, 180, 230]; im[ld < 0] = [60, 180, 230]; im[(roadd < 0) & land] = [150, 100, 60]
+    im[(rd < 8.5) & land] = [60, 180, 230]; im[ld < 0] = [60, 180, 230]; im[(roadd < 0) & land] = [150, 100, 60]
     Image.fromarray(np.clip(im, 0, 255).astype('uint8')).resize((2050, 1410)).save(os.environ['PREVIEW'])

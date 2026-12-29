@@ -21,10 +21,10 @@ export function makePost(gl, cam, U, sky) {
   // soft contact shadows (red) and light shafts through leaves (green), at half size
   const half = pass(`#define TAU 6.28318
 ${POS} ${IGN} uniform highp sampler2DShadow tS; uniform mat4 uSM,uP; uniform vec3 uEyeP; uniform float uAO,uRay; uniform float uT;
- void main(){ float z=texture2D(tD,vUv).r; float nz=ign(gl_FragCoord.xy), ao=1., ray=0.; vec3 P=vpos(vUv,z); bool sky=z>.99999;
- if(uAO>.5&&!sky&&-P.z<260.){ vec2 e=1./uRes; vec3 a=vpos(vUv+vec2(e.x,0.),texture2D(tD,vUv+vec2(e.x,0.)).r)-P, b=P-vpos(vUv-vec2(e.x,0.),texture2D(tD,vUv-vec2(e.x,0.)).r), c=vpos(vUv+vec2(0.,e.y),texture2D(tD,vUv+vec2(0.,e.y)).r)-P, d=P-vpos(vUv-vec2(0.,e.y),texture2D(tD,vUv-vec2(0.,e.y)).r);
+ void main(){ vec2 hv=(floor(gl_FragCoord.xy)*2.+.5)/uRes; float z=texture2D(tD,hv).r; float nz=ign(gl_FragCoord.xy), ao=1., ray=0.; vec3 P=vpos(hv,z); bool sky=z>.99999;
+ if(uAO>.5&&!sky&&-P.z<260.){ vec2 e=1./uRes; vec3 a=vpos(hv+vec2(e.x,0.),texture2D(tD,hv+vec2(e.x,0.)).r)-P, b=P-vpos(hv-vec2(e.x,0.),texture2D(tD,hv-vec2(e.x,0.)).r), c=vpos(hv+vec2(0.,e.y),texture2D(tD,hv+vec2(0.,e.y)).r)-P, d=P-vpos(hv-vec2(0.,e.y),texture2D(tD,hv-vec2(0.,e.y)).r);
   vec3 N=normalize(cross(abs(a.z)<abs(b.z)?a:b,abs(c.z)<abs(d.z)?c:d)); float R=clamp(-P.z*.045,.55,5.), px=R*uP[1][1]*.5/-P.z, o=0.; float asp=uRes.y/uRes.x;
-  for(int i=0;i<10;i++){ float f=(float(i)+nz)/10., q=(float(i)*.618034+nz)*TAU; vec2 uv=vUv+vec2(cos(q)*asp,sin(q))*px*f; vec3 v=vpos(uv,texture2D(tD,uv).r)-P; float l2=dot(v,v); o+=max(0.,dot(v,N)-.02*R-.0015*-P.z)/(l2+.02*R)*sqrt(R)*smoothstep(R*R*1.6,0.,l2); }
+  for(int i=0;i<10;i++){ float f=(float(i)+nz)/10., q=(float(i)*.618034+nz)*TAU; vec2 uv=hv+vec2(cos(q)*asp,sin(q))*px*f; uv=(floor(uv*uRes)+.5)/uRes; vec3 v=vpos(uv,texture2D(tD,uv).r)-P; float l2=dot(v,v); o+=max(0.,dot(v,N)-.02*R-.0015*-P.z)/(l2+.02*R)*sqrt(R)*smoothstep(R*R*1.6,0.,l2); }
   ao=mix(clamp(1.-o*.24,0.,1.),1.,smoothstep(160.,260.,-P.z)); }
  if(uRay>.01){ vec3 W=(uIV*vec4(P,1.)).xyz, D=W-uEyeP; float L=min(length(D),95.); D=normalize(D); float s=0.; for(int i=0;i<14;i++){ float f=(float(i)+nz)/14.; vec3 q=uEyeP+D*L*f*f; vec4 c=uSM*vec4(q,1.); vec3 k=c.xyz/c.w; float w=f*2./14.; float li=(k.x<.01||k.x>.99||k.y<.01||k.y>.99||k.z>1.)?1.:texture(tS,vec3(k.xy,k.z-.001)); s+=li*w; } ray=s*L/95.; }
  gl_FragColor=vec4(ao,ray,sky?1.:min(1.,-P.z/600.),1.); }`, { ...C, tS: u(null), uSM: u(new THREE.Matrix4()), uAO: u(1), uRay: u(1), uT: U.time });

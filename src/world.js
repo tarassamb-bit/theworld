@@ -45,12 +45,12 @@ export const paveAt = (x, z) => ROAD[px(x, z) * 2 + 1];
 
 // ---- water levels
 const RV = D.river, LK = D.lake;
-export const POOL = (() => { const [a, b] = D.fall.lip, dx = D.fall.foot[0] - a, dz = D.fall.foot[1] - b, l = Math.hypot(dx, dz); return { x: a + dx / l * 27, z: b + dz / l * 27, dx: dx / l, dz: dz / l, r: 25 }; })();
-export function inLake(x, z) { const dx = (x - LK.c[0]) / 205, dz = (z - LK.c[1]) / 140, a = Math.atan2(z - LK.c[1], x - LK.c[0]); return Math.hypot(dx, dz) * (1 + .07 * Math.sin(3 * a + 1) + .05 * Math.sin(5 * a)) < 1.06; }
+export const POOL = (() => { const [a, b] = D.fall.lip, dx = D.fall.foot[0] - a, dz = D.fall.foot[1] - b, l = Math.hypot(dx, dz); return { x: a + dx / l * 27, z: b + dz / l * 27, dx: dx / l, dz: dz / l, r: 34 }; })();
+export function inLake(x, z) { const dx = (x - LK.c[0]) / LK.rx, dz = (z - LK.c[1]) / LK.rz, a = Math.atan2(z - LK.c[1], x - LK.c[0]); return Math.hypot(dx, dz) * (1 + .07 * Math.sin(3 * a + 1) + .05 * Math.sin(5 * a)) < 1.06; }
 export function waterAt(x, z) {                            // surface height of the water here, or -99
   if (inLake(x, z)) return LK.y;
   if (Math.hypot(x - POOL.x, z - POOL.z) < POOL.r) return D.fall.bottom;
-  if (riverDist(x, z) < 14) { let b = 1e9, y = -99; for (let i = 0; i < RV.length; i += 3) { const d = (RV[i] - x) ** 2 + (RV[i + 1] - z) ** 2; if (d < b) { b = d; y = RV[i + 2]; } } if (b < 170) return y; }
+  if (riverDist(x, z) < 14) { let b = 1e9, y = -99; for (let i = 0; i < RV.length; i += 3) { const d = (RV[i] - x) ** 2 + (RV[i + 1] - z) ** 2; if (d < b) { b = d; y = RV[i + 2]; } } return y; }
   return heightAt(x, z) < .4 ? 0 : -99;
 }
 
@@ -86,6 +86,7 @@ export const near = (x, z, r, sx, sz) => { const a = taken.get(key(Math.floor(x 
 export const isFree = (x, z, r = 0) => { const a = taken.get(key(Math.floor(x / G), Math.floor(z / G))); return !a || a.every(o => Math.hypot(o.x - x, o.z - z) > o.r + r); };
 
 // ---- roads painted at 1.5 m per pixel
+export const piers = [];                                    // walks over water: [land x, z, end x, z]
 export const wishes = [], stones = [];                       // trees [kind, x, z, size] and wall pieces [x, z, turn] that buildings ask for
 export const groves = [];                                   // orchards: { x, z, a, b half sizes, r turn, k tree }
 export const plazas = [];                                   // [x, z, radius]
