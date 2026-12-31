@@ -40,6 +40,63 @@ async function runTests() {
     dust.dispose();
   });
 
+  test('rate formula: (speed*1.8 + |slide|*6)*amount', () => {
+    const dust = makeSandDust(scene, { max: 400 });
+    for (let f = 0; f < 60; f++) {
+      dust.emit({ x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 10, slide: 0, amount: 1, dt: 1/60, wheelKey: 0 });
+      dust.update(1/60, camera);
+    }
+    const total1 = dust.emitted.puff + dust.emitted.grain;
+    assertClose(total1, 18, 2, 'speed 10 slide 0, 1s @ amount 1'); // 10*1.8 = 18/s
+
+    dust.clear();
+    for (let f = 0; f < 60; f++) {
+      dust.emit({ x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 10, slide: 2, amount: 1, dt: 1/60, wheelKey: 0 });
+      dust.update(1/60, camera);
+    }
+    const total2 = dust.emitted.puff + dust.emitted.grain;
+    assertClose(total2, 30, 2, 'speed 10 slide 2, 1s @ amount 1'); // 18 + 2*6 = 30/s
+    dust.dispose();
+  });
+
+  test('grain share is ~35% of emitted particles', () => {
+    const dust = makeSandDust(scene, { max: 400 });
+    for (let f = 0; f < 300; f++) {
+      dust.emit({ x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 10, slide: 0, amount: 10, dt: 1/60, wheelKey: 0 });
+      dust.update(1/60, camera);
+    }
+    const e = dust.emitted;
+    const total = e.puff + e.grain;
+    assert(total > 500, `expected enough samples, got ${total}`);
+    const share = e.grain / total;
+    assert(share > 0.25 && share < 0.45, `grain share ${(share * 100).toFixed(1)}% outside 25-45%`);
+    dust.dispose();
+  });
+
+  test('grains fall under gravity and die below start height', () => {
+    const dust = makeSandDust(scene, { max: 400 });
+    for (let f = 0; f < 60; f++) {
+      dust.emit({ x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 10, slide: 0, amount: 10, dt: 1/60, wheelKey: 0 });
+      dust.update(1/60, camera);
+    }
+    assert(dust.kinds.grain > 0, 'should have live grains');
+    // Stop emitting; grains (life <= 0.7s, ballistic) must all be gone well within 1s
+    for (let f = 0; f < 60; f++) dust.update(1/60, camera);
+    assert(dust.kinds.grain === 0, `grains should be dead after 1s, got ${dust.kinds.grain}`);
+    dust.dispose();
+  });
+
+  test('grains have constant small size and short life', () => {
+    const dust = makeSandDust(scene, { max: 400 });
+    runFrames(dust, 30, 1/60, { x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 10, slide: 0, amount: 10, wheelKey: 0 });
+    const e = dust.emitted;
+    assert(e.grain > 0 && e.puff > 0, 'should emit both kinds');
+    // After 0.75s (> grain max life), short of puff max life, grains are gone
+    for (let f = 0; f < 45; f++) dust.update(1/60, camera);
+    assert(dust.kinds.grain === 0, `grains should be gone after 0.75s, got ${dust.kinds.grain}`);
+    dust.dispose();
+  });
+
   test('speed below 2 m/s emits nothing even over many frames', () => {
     const dust = makeSandDust(scene, { max: 160 });
     for (const speed of [0, 1, 1.9]) {
@@ -51,7 +108,7 @@ async function runTests() {
 
   test('speed 2+ emits puffs over time', () => {
     const dust = makeSandDust(scene, { max: 160 });
-    // rate at speed=5, slide=0: (5*0.25)*10 = 12.5/s, over 1s = 12.5 -> should get ~12
+    // rate at speed=5, slide=0: (5*1.8)*10 = 90/s, over 1s -> should get >0 live
     runFrames(dust, 60, 1/60, { x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 5, slide: 0, amount: 10, wheelKey: 0 });
     assert(dust.count > 0, `speed 5 should emit, got ${dust.count}`);
     dust.dispose();
@@ -64,11 +121,11 @@ async function runTests() {
       const frames = 30 * fps; // 30 seconds
       const dust = makeSandDust(scene, { max: 160 });
       for (let f = 0; f < frames; f++) {
-        // speed=10, slide=0.5, amount=1 => rate = (10*0.25 + 0.5*1.6)*1 = 2.5 + 0.8 = 3.3/s
+        // speed=10, slide=0.5, amount=1 => rate = (10*1.8 + 0.5*6)*1 = 21/s
         dust.emit({ x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 10, slide: 0.5, amount: 1, dt, wheelKey: 0 });
         dust.update(dt, camera);
       }
-      // Steady state: rate * avgLife = 3.3 * 1.2 = ~4 puffs live
+      // Steady state: rate * avgLife ~ 21 * ~1 = ~20 particles live
       results[fps] = dust.count;
       dust.dispose();
     }

@@ -1,4 +1,4 @@
-// Sand dust: soft round puffs kicked up by wheels, camera-facing billboards
+// Sand dust: soft round puffs and thrown grains kicked up by wheels, camera-facing billboards
 import * as THREE from 'three';
 
 function rng(seed) {
@@ -16,10 +16,12 @@ attribute vec3 offset;
 attribute float life;
 attribute float maxLife;
 attribute float randSeed;
+attribute float kind;
 
 varying vec2 vUv;
 varying float vAge;
 varying float vSeed;
+varying float vKind;
 
 #include <fog_pars_vertex>
 
@@ -28,11 +30,16 @@ void main() {
   float age = 1.0 - life / maxLife;
   vAge = age;
   vSeed = randSeed;
+  vKind = kind;
 
-  float size = mix(0.25, 1.2, age);
+  float sizePuff = mix(0.45, 2.8, sqrt(age));
+  float sizeGrain = mix(0.05, 0.11, randSeed);
+  float size = mix(sizePuff, sizeGrain, kind);
 
   vec4 mvPosition = viewMatrix * vec4(offset, 1.0);
   mvPosition.xy += position.xy * size;
+  // Lift the drawn puff centre so most of it stays above the ground
+  mvPosition.y += size * 0.3 * (1.0 - kind);
   gl_Position = projectionMatrix * mvPosition;
 
   #include <fog_vertex>
@@ -45,6 +52,7 @@ uniform float uLight;
 varying vec2 vUv;
 varying float vAge;
 varying float vSeed;
+varying float vKind;
 
 #include <fog_pars_fragment>
 
@@ -64,14 +72,22 @@ void main() {
   vec2 c = vUv - 0.5;
   float dist = length(c) * 2.0;
 
-  float shape = 1.0 - smoothstep(0.0, 1.0, dist);
-  shape = pow(shape, 1.4);
-  shape *= mix(0.72, 1.15, noise(vUv * 6.0 + vSeed * 43.7));
+  float shapePuff = max(1.0 - smoothstep(0.0, 1.0, dist), 0.0);
+  shapePuff = pow(shapePuff, 0.9);
+  shapePuff *= mix(0.72, 1.15, noise(vUv * 6.0 + vSeed * 43.7));
+  float shapeGrain = 1.0 - smoothstep(0.62, 0.85, dist);
+  float shape = mix(shapePuff, shapeGrain, vKind);
 
-  vec3 color = mix(vec3(0.878, 0.784, 0.584), vec3(0.804, 0.690, 0.502), hash(vec2(vSeed, vSeed * 1.5)));
+  vec3 puffCol = mix(vec3(0.80, 0.66, 0.46), vec3(0.66, 0.51, 0.33), hash(vec2(vSeed, vSeed * 1.5)));
+  // Volume: darken the lower half of the puff by ~15%
+  puffCol *= mix(0.85, 1.0, smoothstep(0.0, 0.5, vUv.y));
+  vec3 grainCol = mix(vec3(0.42, 0.30, 0.17), vec3(0.60, 0.45, 0.27), hash(vec2(vSeed, vSeed * 1.5)));
+  vec3 color = mix(puffCol, grainCol, vKind);
   color *= mix(0.35, 1.0, uLight);
 
-  float alpha = 0.28 * smoothstep(0.0, 0.12, vAge) * (1.0 - smoothstep(0.45, 1.0, vAge)) * shape;
+  float aPuff = 0.7 * smoothstep(0.0, 0.05, vAge) * (1.0 - smoothstep(0.15, 1.0, vAge));
+  float aGrain = 0.9 * (1.0 - smoothstep(0.75, 1.0, vAge));
+  float alpha = mix(aPuff, aGrain, vKind) * shape;
   if (alpha < 0.004) discard;
 
   gl_FragColor = vec4(color, alpha);
@@ -82,7 +98,7 @@ void main() {
 }
 `;
 
-export function makeSandDust(scene, { max = 160 } = {}) {
+export function makeSandDust(scene, { max = 400 } = {}) {
   const R = rng(314159);
 
   const geo = new THREE.PlaneGeometry(1, 1);
@@ -129,12 +145,18 @@ export function makeSandDust(scene, { max = 160 } = {}) {
   randSeedAttr.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('randSeed', randSeedAttr);
 
-  // Pool of puffs, kept packed: live puffs occupy pool[0..live-1]
+  const kindAttr = new THREE.InstancedBufferAttribute(new Float32Array(max), 1);
+  kindAttr.setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('kind', kindAttr);
+
+  // Pool of puffs/grains, kept packed: live particles occupy pool[0..live-1]
   const pool = new Array(max);
-  for (let i = 0; i < max; i++) pool[i] = { life: 0, maxLife: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, seed: 0 };
+  for (let i = 0; i < max; i++) pool[i] = { life: 0, maxLife: 0, x: 0, y: 0, z: 0, startY: 0, vx: 0, vy: 0, vz: 0, seed: 0, kind: 0 };
   let live = 0;
   let overwriteCursor = 0;
   let emitAccum = new Map(); // per wheel key
+  let emittedPuffs = 0;
+  let emittedGrains = 0;
 
   function sync() {
     for (let i = 0; i < live; i++) {
@@ -143,11 +165,13 @@ export function makeSandDust(scene, { max = 160 } = {}) {
       lifeAttr.setX(i, p.life);
       maxLifeAttr.setX(i, p.maxLife);
       randSeedAttr.setX(i, p.seed);
+      kindAttr.setX(i, p.kind);
     }
     offsetAttr.needsUpdate = true;
     lifeAttr.needsUpdate = true;
     maxLifeAttr.needsUpdate = true;
     randSeedAttr.needsUpdate = true;
+    kindAttr.needsUpdate = true;
     dust.count = live;
     dust.visible = live > 0;
   }
@@ -158,8 +182,8 @@ export function makeSandDust(scene, { max = 160 } = {}) {
     // Nothing below 2 m/s
     if (speed < 2) return;
 
-    // Rate per wheel per second: (speed*0.25 + |slide|*1.6) * amount
-    const rate = (speed * 0.25 + Math.abs(slide) * 1.6) * amount;
+    // Rate per wheel per second: (speed*1.8 + |slide|*6) * amount
+    const rate = (speed * 1.8 + Math.abs(slide) * 6) * amount;
     const key = wheelKey || 0;
     const prev = emitAccum.get(key) || 0;
     const total = prev + rate * dt;
@@ -184,18 +208,31 @@ export function makeSandDust(scene, { max = 160 } = {}) {
       }
 
       const p = pool[i];
-      p.life = 0.8 + R() * 0.8; // 0.8-1.6s
-      p.maxLife = p.life;
+      const grain = R() < 0.35;
+      p.kind = grain ? 1 : 0;
       p.x = x + (R() - 0.5) * 0.2;
       p.y = y + 0.05 + R() * 0.1;
+      p.startY = p.y;
       p.z = z + (R() - 0.5) * 0.2;
-
-      // Initial velocity: backwards + sideways + slight upward
-      const fan = (R() - 0.5) * 0.6;
-      p.vx = bx * speed * (0.08 + R() * 0.12) + sx * (0.4 + R() * 0.4) + fan * speed * 0.1;
-      p.vy = 0.3 + R() * 0.6;
-      p.vz = bz * speed * (0.08 + R() * 0.12) + sz * (0.4 + R() * 0.4) + fan * speed * 0.1;
       p.seed = R();
+
+      if (grain) {
+        emittedGrains++;
+        p.life = 0.35 + R() * 0.35; // 0.35-0.7s
+        p.maxLife = p.life;
+        p.vx = bx * speed * (0.15 + R() * 0.15) + sx * (0.4 + R() * 0.4);
+        p.vy = 1.5 + R() * 2.0; // 1.5-3.5 m/s
+        p.vz = bz * speed * (0.15 + R() * 0.15) + sz * (0.4 + R() * 0.4);
+      } else {
+        emittedPuffs++;
+        p.life = 0.8 + R() * 0.8; // 0.8-1.6s
+        p.maxLife = p.life;
+        // Initial velocity: backwards + sideways + slight upward
+        const fan = (R() - 0.5) * 0.6;
+        p.vx = bx * speed * (0.08 + R() * 0.12) + sx * (0.4 + R() * 0.4) + fan * speed * 0.1;
+        p.vy = 0.5 + R() * 1.3;
+        p.vz = bz * speed * (0.08 + R() * 0.12) + sz * (0.4 + R() * 0.4) + fan * speed * 0.1;
+      }
     }
     sync();
   }
@@ -213,14 +250,20 @@ export function makeSandDust(scene, { max = 160 } = {}) {
       p.vx *= drag;
       p.vz *= drag;
 
-      // Rise slowly
-      p.vy += 0.15 * safeDt;
+      if (p.kind === 1) {
+        // Grains: ballistic
+        p.vy -= 9.8 * safeDt;
+      } else {
+        // Puffs: rise slowly
+        p.vy += 0.15 * safeDt;
+      }
 
       p.x += p.vx * safeDt;
       p.y += p.vy * safeDt;
       p.z += p.vz * safeDt;
 
-      if (p.life <= 0) {
+      const grainDead = p.kind === 1 && p.y < p.startY;
+      if (p.life <= 0 || grainDead) {
         // Swap-remove to keep the live range packed
         live--;
         const last = pool[live];
@@ -240,6 +283,8 @@ export function makeSandDust(scene, { max = 160 } = {}) {
     }
     live = 0;
     emitAccum.clear();
+    emittedPuffs = 0;
+    emittedGrains = 0;
     sync();
   }
 
@@ -256,5 +301,13 @@ export function makeSandDust(scene, { max = 160 } = {}) {
     dispose,
     mesh: dust,
     get count() { return live; },
+    get kinds() {
+      let puff = 0, grain = 0;
+      for (let i = 0; i < live; i++) {
+        if (pool[i].kind === 1) grain++; else puff++;
+      }
+      return { puff, grain };
+    },
+    get emitted() { return { puff: emittedPuffs, grain: emittedGrains }; },
   };
 }
