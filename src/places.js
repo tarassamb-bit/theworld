@@ -171,27 +171,61 @@ export function buildPlaces(U, scene) {
   const spacing = 11.6, plots = [];
   const fences = k => {
     const fenced = [];
-    const X = spacing / 2, FRONT = 6.35, BACK = -7, GATE = 1.4, PAINT = ['#f6f1e6', '#f6f1e6', '#e9dcc0', '#a57b50', '#8fb0a8'];
-    // Each shared boundary owns one pair of corner points, even on bends.
-    const gardens = plots.map(([x,z,ry]) => [-X,X].map(u => [
-      at(x,z,ry,u,FRONT), at(x,z,ry,u,BACK)
-    ]));
-    plots.forEach(([x,z,ry,previous],i) => {
-      if (!previous) return;
-      const right = (previous[0]-x)*Math.cos(ry) - (previous[1]-z)*Math.sin(ry) > 0 ? 1 : 0;
-      const edge = gardens[i][right], other = gardens[i-1][1-right];
-      for (let j=0; j<2; j++) {
-        const [a,b] = edge[j], [c,d] = other[j];
-        edge[j] = other[j] = [(a+c)/2,(b+d)/2];
+    const FRONT = 6.35, GATE = 1.4, PAINT = ['#f6f1e6', '#f6f1e6', '#e9dcc0', '#a57b50', '#8fb0a8'];
+    // Divide the space between cottages at the perpendicular bisectors.
+    // Cap the outer edges where a row borders open country.
+    const half = 8, back = 13.5;
+    const gardens = plots.map(([x,z,ry]) => {
+      let corners = [[-half,FRONT],[-half,-back],[half,-back],[half,FRONT]].map(([u,v]) => at(x,z,ry,u,v));
+      for (const [a,b] of plots) {
+        const dx=a-x, dz=b-z, d2=dx*dx+dz*dz;
+        if (!d2 || d2>4*(half*half+back*back)) continue;
+        const side = ([u,v]) => (u-x)*dx+(v-z)*dz-d2/2;
+        const clipped=[];
+        for (let i=0;i<corners.length;i++) {
+          const p=corners[i], q=corners[(i+1)%corners.length], s=side(p), t=side(q);
+          if (s<=0) clipped.push(p);
+          if ((s<=0)!==(t<=0)) clipped.push([w.lerp(p[0],q[0],s/(s-t)),w.lerp(p[1],q[1],s/(s-t))]);
+        }
+        corners=clipped;
       }
-      edge.shared = true;
+      return corners;
     });
+    // Merge overlapping portions of the same boundary, including partial joins
+    // where the rows turn or a garden ends before its neighbour.
+    const drawn = new Map();
+    function boundary(a,b,edges) {
+      const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      if (length<.05) return;
+      let dx=(b[0]-a[0])/length, dz=(b[1]-a[1])/length;
+      if (dx<-.00001 || (Math.abs(dx)<.00001 && dz<0)) { dx=-dx; dz=-dz; }
+      const offset=a[1]*dx-a[0]*dz;
+      const key=[dx,dz,offset].map(v=>Math.round(v*10000)).join(',');
+      const u=a[0]*dx+a[1]*dz, v=b[0]*dx+b[1]*dz;
+      const lo=Math.min(u,v), hi=Math.max(u,v), intervals=drawn.get(key)||[];
+      const point=t=>[dx*t-dz*offset,dz*t+dx*offset];
+      let start=lo;
+      for (const [l,r] of intervals) {
+        if (l>start+.05) edges.push([point(start),point(Math.min(l,hi))]);
+        start=Math.max(start,r);
+        if (start>=hi-.05) break;
+      }
+      if (start<hi-.05) edges.push([point(start),point(hi)]);
+      intervals.push([lo,hi]);
+      drawn.set(key,intervals.sort((a,b)=>a[0]-b[0]));
+    }
     plots.forEach(([x, z, ry], own) => {
       const color = PAINT[own * 3 % 5], P = (u, v) => at(x, z, ry, u, v);
       const clear = (a,b) => w.roadAt(a,b)<130 && w.paveAt(a,b)<170 && !w.collide({x:a,z:b,y:Y(a,b)+.1},.1);
-      const [left,right] = gardens[own];
-      const edges = [[left[0],P(-GATE,FRONT)], [P(GATE,FRONT),right[0]], [left[1],right[1]]];
-      for (const edge of [left,right]) if (!edge.shared) edges.push(edge);
+      const edges=[], corners=gardens[own];
+      const depth=([u,v])=>(u-x)*Math.sin(ry)+(v-z)*Math.cos(ry);
+      for (let i=0;i<corners.length;i++) {
+        const a=corners[i], b=corners[(i+1)%corners.length];
+        if (depth(a)>FRONT-.001 && depth(b)>FRONT-.001) {
+          boundary(a,P(GATE,FRONT),edges);
+          boundary(P(-GATE,FRONT),b,edges);
+        } else boundary(a,b,edges);
+      }
       for (const [a,b] of edges) {
         const length = Math.hypot(b[0]-a[0],b[1]-a[1]), n = Math.max(1,Math.round(length/1.95));
         const L = length/n, yaw = Math.atan2(a[1]-b[1],b[0]-a[0]);
@@ -202,7 +236,7 @@ export function buildPlaces(U, scene) {
           const y0 = Y(...p0), y1 = Y(...p1);
           for (const h of [.32, .72]) k.beam(color, [p0[0], y0 + h, p0[1]], [p1[0], y1 + h, p1[1]], .035, { n: 4 });
           for (const [p, y] of [[p0, y0], [p1, y1]]) k.box(color, p[0], y - .3, p[1], .13, 1.4, .13, { r: [0, yaw, 0] });
-          for (let j = 1; j < 6; j++) { const [u, v] = q(j / 6), y = w.lerp(y0, y1, j / 6); k.box(color, u, y + .08, v, .11, .82, .03, { r: [0, yaw, 0] }); k.box(color, u, y + .845, v, .078, .078, .03, { r: [0, yaw, PI / 4] }); }
+          for (let j=1, count=Math.round(L/.33); j<count; j++) { const [u,v]=q(j/count), y=w.lerp(y0,y1,j/count); k.box(color, u, y + .08, v, .11, .82, .03, { r: [0, yaw, 0] }); k.box(color, u, y + .845, v, .078, .078, .03, { r: [0, yaw, PI / 4] }); }
           fenced.push([...m, L / 2, yaw, Math.min(y0, y1)]);
         }
       }
@@ -247,14 +281,11 @@ export function buildPlaces(U, scene) {
         joined.length=10;
       }
       if (made + joined.length > max) joined.length = Math.max(0, max - made);
-      let previous = null;
       for (const [x, z, ry] of joined) {
         used.push([x, z]); if (w.matAt(x, z) === w.FARM) w.clearPlot(x, z);
         build(k, x, z, ry, cottage, 5.8, ['#eee4d0', '#dbc9ab', '#f2ebdf', '#d4c6b6', '#e3cdb0'][made % 5], TILE[made % TILE.length], ['#365b52', '#72463d', '#375066', '#7a6a35'][made % 4], made % 3);
         const [hx, hz] = at(x, z, ry, 0, 5.2); homes.push({ x: hx, z: hz, ry, row: true });
-        const connected = previous && Math.hypot(previous[0]-x,previous[1]-z)<spacing+2 && Math.cos(previous[2]-ry)>.9;
-        plots.push([x,z,ry,connected ? previous : null]);
-        previous = [x,z,ry];
+        plots.push([x,z,ry]);
         w.pave([...at(x, z, ry, 0, 3.2), ...at(x, z, ry, 0, 8.8)], 1.1);
         if (made % 2) w.wishes.push([pick(['oak2', 'ash', 'umbrella']), ...at(x, z, ry, 0, -5.6), .6 + .07 * (made % 4)]);
         made++;
