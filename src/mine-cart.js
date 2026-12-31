@@ -345,7 +345,7 @@ function makeCart(track, { s = 0 } = {}) {
 
     if (leftFree && !rightFree) return { side: 'left', position: leftPos };
     if (rightFree && !leftFree) return { side: 'right', position: rightPos };
-    if (leftFree && rightFree) return Math.random() < 0.5 ? { side: 'left', position: leftPos } : { side: 'right', position: rightPos };
+    if (leftFree && rightFree) return { side: 'right', position: rightPos };
     return null;
   }
 
