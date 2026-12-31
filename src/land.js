@@ -71,10 +71,15 @@ vec3 rockSide(float l,vec3 q,vec3 dx,vec3 dy,vec3 bw,float s,out vec3 nn){ vec3 
   vec3 dry=mix(C(152.,120.,74.),C(198.,164.,106.),.5+.5*n3);
   col=mix(col,col*mix(vec3(1.09,1.03,.90),vec3(1.25,1.12,.88),dune),sandW*.6);
   col=mix(col,dry*(.9+.16*n2)*(.86+.28*nearF),sandW*.13);
-  col=mix(col,col*vec3(.61,.55,.49),wet*sandW*.72);
+  // very fine grain, only near the camera (gone by ~12 m)
+  float fine=vn(p*23.+tn.xz*7.)*.05+vn(p*57.)*.025-.0375;
+  fine*=1.-smoothstep(3.,12.,dist);
+  col*=1.+fine*sandW;
+  col=mix(col,col*vec3(.55,.49,.44),wet*sandW*.72);
   float spark=pow(vn(p*47.+tn.xz*3.),9.)*dune;
   col+=vec3(1.,.92,.72)*spark*sandW*.55;
-  tn.xz+=vec2(cos(ph),cos(vW.x*.32-vW.z*1.05+n2*5.+.5)*.55)*sandW*.62*nearF;
+  // wet sand is smoother: the ripple normal nearly dies in the damp band
+  tn.xz+=vec2(cos(ph),cos(vW.x*.32-vW.z*1.05+n2*5.+.5)*.55)*sandW*.62*nearF*(1.-wet*.8);
  }
  col*=mix(1.,.45,smoothstep(.0,.8,can)*(1.-.62*nearF)); col*=mix(1.,.72,shore*smoothstep(1.3,.1,vW.y)*step(.0,vW.y));
  if(vW.y<.1){ vec3 bed=mix(col*.8,C(58.,84.,60.),smoothstep(.5,.72,fbm(p*.03+9.))*smoothstep(-1.,-5.,vW.y)); col=bed*mix(1.,.40,smoothstep(-3.,-28.,vW.y)); }
