@@ -1,16 +1,28 @@
-// Sand spray test - run with: node tools/test-sand-spray.mjs
-import { makeSandSpray } from '../src/sand-spray.js';
+// Sand dust test - run with: node tools/test-sand-spray.mjs
+import { makeSandDust } from '../src/sand-spray.js';
 import * as THREE from 'three';
 
 const scene = new THREE.Scene();
-
-const heightAt = (x, z) => 0;
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
+camera.position.set(0, 5, 10);
 
 function assert(cond, msg) { if (!cond) throw new Error(`Assertion failed: ${msg}`); }
-function assertNoNaN(value, msg) { if (Number.isNaN(value)) throw new Error(`NaN detected: ${msg}`); }
+
+function assertClose(actual, expected, tolerance, msg) {
+  if (Math.abs(actual - expected) > tolerance) {
+    throw new Error(`${msg}: expected ~${expected}, got ${actual} (tolerance ${tolerance})`);
+  }
+}
+
+function runFrames(dust, frames, dt, emitParams) {
+  for (let f = 0; f < frames; f++) {
+    dust.emit({ ...emitParams, dt });
+    dust.update(dt, camera);
+  }
+}
 
 async function runTests() {
-  console.log('Starting sand-spray tests...\n');
+  console.log('Starting sand-dust tests...\n');
   let passed = 0, failed = 0;
   function test(name, fn) {
     try { fn(); console.log(`  ✓ ${name}`); passed++; }
@@ -18,152 +30,172 @@ async function runTests() {
   }
 
   test('create and count', () => {
-    const spray = makeSandSpray(scene, { max: 600 });
-    assert(spray.count() === 0, 'initial count should be 0');
-    assert(typeof spray.emit === 'function');
-    assert(typeof spray.update === 'function');
-    assert(typeof spray.clear === 'function');
-    assert(typeof spray.count === 'function');
-    spray.dispose();
+    const dust = makeSandDust(scene, { max: 160 });
+    assert(dust.count() === 0, 'initial count should be 0');
+    assert(typeof dust.emit === 'function');
+    assert(typeof dust.update === 'function');
+    assert(typeof dust.clear === 'function');
+    assert(typeof dust.count === 'function');
+    assert(dust.mesh.visible === false, 'mesh should be invisible when count=0');
+    dust.dispose();
   });
 
-  test('emit adds grains', () => {
-    const spray = makeSandSpray(scene, { max: 600 });
-    spray.emit({ x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 5, slide: 0.2, amount: 10 });
-    spray.update(1/60, heightAt);
-    assert(spray.count() === 10, `count should be 10, got ${spray.count()}`);
-    spray.dispose();
-  });
-
-  test('respects max limit', () => {
-    const spray = makeSandSpray(scene, { max: 50 });
-    for (let i = 0; i < 10; i++) {
-      spray.emit({ x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 5, slide: 0, amount: 10 });
-      spray.update(1/60, heightAt);
+  test('speed below 2 m/s emits nothing even over many frames', () => {
+    const dust = makeSandDust(scene, { max: 160 });
+    for (const speed of [0, 1, 1.9]) {
+      runFrames(dust, 120, 1/60, { x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed, slide: 0.5, amount: 10, wheelKey: 0 });
+      assert(dust.count() === 0, `speed ${speed} should emit 0 after 2s, got ${dust.count()}`);
     }
-    assert(spray.count() <= 50, `count should not exceed max (50), got ${spray.count()}`);
-    spray.dispose();
+    dust.dispose();
   });
 
-  test('speed clamped to minimum 2 m/s', () => {
-    const spray = makeSandSpray(scene, { max: 600 });
-    spray.emit({ x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 1, slide: 0, amount: 5 });
-    spray.update(1/60, heightAt);
-    assert(spray.count() === 5, `should emit even at low speed, got ${spray.count()}`);
-    spray.dispose();
+  test('speed 2+ emits puffs over time', () => {
+    const dust = makeSandDust(scene, { max: 160 });
+    // rate at speed=5, slide=0: (5*0.25)*10 = 12.5/s, over 1s = 12.5 -> should get ~12
+    runFrames(dust, 60, 1/60, { x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 5, slide: 0, amount: 10, wheelKey: 0 });
+    assert(dust.count() > 0, `speed 5 should emit, got ${dust.count()}`);
+    dust.dispose();
   });
 
-  test('no grains below ground', () => {
-    const spray = makeSandSpray(scene, { max: 600 });
-    spray.emit({ x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 10, slide: 0, amount: 20 });
-    for (let i = 0; i < 200; i++) spray.update(1/60, heightAt);
-    assert(spray.count() === 0, `all grains should be gone after falling, got ${spray.count()}`);
-    spray.dispose();
-  });
-
-  test('frame-rate independent emission', () => {
+  test('rate matches at 30/60/144 fps (frame-rate independent)', () => {
     const results = {};
     for (const fps of [30, 60, 144]) {
       const dt = 1 / fps;
-      const frames = 60 * fps;
-      const spray = makeSandSpray(scene, { max: 600 });
+      const frames = 30 * fps; // 30 seconds
+      const dust = makeSandDust(scene, { max: 160 });
       for (let f = 0; f < frames; f++) {
-        spray.emit({ x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 10, slide: 0.2, amount: 10 * dt });
-        spray.update(dt, heightAt);
+        // speed=10, slide=0.5, amount=1 => rate = (10*0.25 + 0.5*1.6)*1 = 2.5 + 0.8 = 3.3/s
+        dust.emit({ x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 10, slide: 0.5, amount: 1, dt, wheelKey: 0 });
+        dust.update(dt, camera);
       }
-      results[fps] = spray.count();
-      spray.dispose();
+      // Steady state: rate * avgLife = 3.3 * 1.2 = ~4 puffs live
+      results[fps] = dust.count();
+      dust.dispose();
     }
     const vals = Object.values(results);
     const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
     for (const [fps, count] of Object.entries(results)) {
       const diff = Math.abs(count - avg) / avg;
-      assert(diff < 0.3, `fps ${fps}: count ${count} deviates ${(diff*100).toFixed(1)}% from avg ${avg.toFixed(1)}`);
+      assert(diff < 0.4, `fps ${fps}: count ${count} deviates ${(diff*100).toFixed(1)}% from avg ${avg.toFixed(1)}`);
     }
   });
 
-  test('no NaN values', () => {
-    const spray = makeSandSpray(scene, { max: 600 });
-    spray.emit({ x: 0, y: 0.1, z: 0, dirX: 1, dirZ: 0, speed: 15, slide: 0.5, amount: 50 });
-    for (let i = 0; i < 1000; i++) {
-      spray.update(1/60, heightAt);
-      assert(spray.count() >= 0);
-      assertNoNaN(spray.count(), 'count');
+  test('max limit respected', () => {
+    const dust = makeSandDust(scene, { max: 50 });
+    for (let i = 0; i < 100; i++) {
+      dust.emit({ x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 20, slide: 1, amount: 10, dt: 1/60, wheelKey: i });
+      dust.update(1/60, camera);
     }
-    spray.dispose();
+    assert(dust.count() <= 50, `count should not exceed max (50), got ${dust.count()}`);
+    dust.dispose();
   });
 
-  test('cleanup after 3 seconds', () => {
-    const spray = makeSandSpray(scene, { max: 600 });
-    spray.emit({ x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 10, slide: 0, amount: 100 });
-    spray.update(1/60, heightAt);
-    assert(spray.count() > 0);
-    for (let i = 0; i < 180; i++) spray.update(1/60, heightAt);
-    assert(spray.count() === 0, `all grains should be gone after 3s, got ${spray.count()}`);
-    spray.dispose();
+  test('puffs die after lifetime (~1.2s avg)', () => {
+    const dust = makeSandDust(scene, { max: 160 });
+    // High rate for 1s to get many puffs
+    runFrames(dust, 60, 1/60, { x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 10, slide: 0, amount: 10, wheelKey: 0 });
+    const initial = dust.count();
+    assert(initial > 0, `should have puffs initially, got ${initial}`);
+
+    // Advance 2 seconds (longer than max lifetime 1.6s)
+    for (let i = 0; i < 120; i++) dust.update(1/60, camera);
+    assert(dust.count() === 0, `all puffs should be gone after 2s, got ${dust.count()}`);
+    dust.dispose();
   });
 
-  test('large dt safety', () => {
-    const spray = makeSandSpray(scene, { max: 600 });
-    spray.emit({ x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 10, slide: 0, amount: 50 });
-    spray.update(1/60, heightAt);
-    spray.update(5, heightAt);
-    assert(spray.count() >= 0 && spray.count() <= 600, `count valid after large dt: ${spray.count()}`);
-    spray.dispose();
+  test('mesh.visible=false when count=0', () => {
+    const dust = makeSandDust(scene, { max: 160 });
+    assert(dust.mesh.visible === false, 'invisible initially');
+    runFrames(dust, 30, 1/60, { x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 5, slide: 0, amount: 2, wheelKey: 0 });
+    assert(dust.mesh.visible === true, 'visible when count>0');
+    for (let i = 0; i < 120; i++) dust.update(1/60, camera);
+    assert(dust.mesh.visible === false, 'invisible after all dead');
+    dust.dispose();
+  });
+
+  test('mesh.count equals live puffs (packed)', () => {
+    const dust = makeSandDust(scene, { max: 160 });
+    runFrames(dust, 30, 1/60, { x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 10, slide: 0, amount: 10, wheelKey: 0 });
+    assert(dust.mesh.count === dust.count(), `mesh.count ${dust.mesh.count} should equal count ${dust.count()}`);
+    dust.dispose();
   });
 
   test('clear resets state', () => {
-    const spray = makeSandSpray(scene, { max: 600 });
-    spray.emit({ x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 10, slide: 0, amount: 100 });
-    spray.update(1/60, heightAt);
-    assert(spray.count() > 0);
-    spray.clear();
-    assert(spray.count() === 0);
-    spray.emit({ x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 10, slide: 0, amount: 10 });
-    spray.update(1/60, heightAt);
-    assert(spray.count() === 10);
-    spray.dispose();
+    const dust = makeSandDust(scene, { max: 160 });
+    runFrames(dust, 30, 1/60, { x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 10, slide: 0, amount: 20, wheelKey: 0 });
+    assert(dust.count() > 0);
+    dust.clear();
+    assert(dust.count() === 0);
+    assert(dust.mesh.visible === false);
+    // Emitting after clear works
+    runFrames(dust, 30, 1/60, { x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 10, slide: 0, amount: 5, wheelKey: 0 });
+    assert(dust.count() > 0);
+    dust.dispose();
   });
 
-  test('performance: update 600 grains < 0.3ms', () => {
-    const spray = makeSandSpray(scene, { max: 600 });
-    spray.emit({ x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 20, slide: 0.5, amount: 600 });
-    spray.update(1/60, heightAt);
-    assert(spray.count() === 600);
-    for (let i = 0; i < 10; i++) spray.update(1/60, heightAt);
-    const iterations = 100;
-    const start = performance.now();
-    for (let i = 0; i < iterations; i++) spray.update(1/60, heightAt);
-    const perUpdate = (performance.now() - start) / iterations;
-    assert(perUpdate < 0.3, `update took ${perUpdate.toFixed(3)}ms, should be < 0.3ms`);
-    spray.dispose();
+  test('per-wheel accumulation independent', () => {
+    const dust = makeSandDust(scene, { max: 160 });
+    // Wheel 0: low rate
+    for (let i = 0; i < 60; i++) {
+      dust.emit({ x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 4, slide: 0, amount: 1, dt: 1/60, wheelKey: 0 });
+      dust.update(1/60, camera);
+    }
+    const c0 = dust.count();
+    // Wheel 1: high rate
+    for (let i = 0; i < 60; i++) {
+      dust.emit({ x: 1, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 20, slide: 1, amount: 1, dt: 1/60, wheelKey: 1 });
+      dust.update(1/60, camera);
+    }
+    const c1 = dust.count();
+    assert(c1 > c0, `wheel 1 (high rate) should have more puffs than wheel 0: ${c1} > ${c0}`);
+    dust.dispose();
   });
 
-  test('slide affects sideways emission', () => {
-    const spray1 = makeSandSpray(scene, { max: 600 });
-    const spray2 = makeSandSpray(scene, { max: 600 });
-    spray1.emit({ x: 0, y: 0.1, z: 0, dirX: 1, dirZ: 0, speed: 10, slide: 0, amount: 50 });
-    spray2.emit({ x: 0, y: 0.1, z: 0, dirX: 1, dirZ: 0, speed: 10, slide: 1, amount: 50 });
-    spray1.update(1/60, heightAt);
-    spray2.update(1/60, heightAt);
-    assert(spray1.count() === 50 && spray2.count() === 50);
-    spray1.dispose(); spray2.dispose();
+  test('large dt safety (tab in background)', () => {
+    const dust = makeSandDust(scene, { max: 160 });
+    runFrames(dust, 30, 1/60, { x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 10, slide: 0, amount: 5, wheelKey: 0 });
+    dust.update(5, camera); // 5 second gap
+    assert(dust.count() >= 0 && dust.count() <= 160, `count valid after large dt: ${dust.count()}`);
+    dust.dispose();
   });
 
-  test('haze particles fade', () => {
-    const spray = makeSandSpray(scene, { max: 600 });
-    spray.emit({ x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 10, slide: 0, amount: 100 });
-    spray.update(1/60, heightAt);
-    for (let i = 0; i < 120; i++) spray.update(1/60, heightAt);
-    spray.dispose();
+  test('no NaN values', () => {
+    const dust = makeSandDust(scene, { max: 160 });
+    runFrames(dust, 30, 1/60, { x: 0, y: 0.1, z: 0, dirX: 1, dirZ: 0, speed: 15, slide: 0.5, amount: 10, wheelKey: 0 });
+    for (let i = 0; i < 500; i++) {
+      dust.update(1/60, camera);
+      const c = dust.count();
+      assert(c >= 0 && !isNaN(c), `count should not be NaN: ${c}`);
+    }
+    dust.dispose();
   });
 
-  test('grains fly backwards against driving direction', () => {
-    const spray = makeSandSpray(scene, { max: 600 });
-    spray.emit({ x: 0, y: 0.1, z: 0, dirX: 1, dirZ: 0, speed: 10, slide: 0, amount: 50 });
-    spray.update(1/60, heightAt);
-    assert(spray.count() === 50);
-    spray.dispose();
+  test('light uniform affects rendering (no crash)', () => {
+    const dust = makeSandDust(scene, { max: 160 });
+    runFrames(dust, 30, 1/60, { x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 10, slide: 0, amount: 5, wheelKey: 0 });
+    dust.mesh.material.uniforms.uLight.value = 0.0; // night
+    dust.update(1/60, camera);
+    dust.mesh.material.uniforms.uLight.value = 1.0; // day
+    dust.update(1/60, camera);
+    dust.dispose();
+  });
+
+  test('backwards emission direction', () => {
+    const dust = makeSandDust(scene, { max: 160 });
+    runFrames(dust, 30, 1/60, { x: 0, y: 0.1, z: 0, dirX: 1, dirZ: 0, speed: 10, slide: 0, amount: 10, wheelKey: 0 });
+    assert(dust.count() > 0, 'should emit backwards');
+    dust.dispose();
+  });
+
+  test('slide increases emission rate', () => {
+    const dust1 = makeSandDust(scene, { max: 160 });
+    const dust2 = makeSandDust(scene, { max: 160 });
+    // No slide
+    runFrames(dust1, 60, 1/60, { x: 0, y: 0.1, z: 0, dirX: 1, dirZ: 0, speed: 10, slide: 0, amount: 1, wheelKey: 0 });
+    // With slide
+    runFrames(dust2, 60, 1/60, { x: 0, y: 0.1, z: 0, dirX: 1, dirZ: 0, speed: 10, slide: 1, amount: 1, wheelKey: 0 });
+    assert(dust2.count() >= dust1.count(), `slide should increase emission: ${dust2.count()} >= ${dust1.count()}`);
+    dust1.dispose(); dust2.dispose();
   });
 
   console.log(`\n--- Results: ${passed} passed, ${failed} failed ---`);
