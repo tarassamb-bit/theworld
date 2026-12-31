@@ -27,13 +27,23 @@ const BEAM_H = 0.18;          // beam height
 const BEAM_D = 0.22;          // beam depth (into screen)
 const BRACKET_T = 0.025;      // bracket thickness
 const BOLT_R = 0.018;         // bolt radius
-const CHAIN_LINK_R = 0.01;    // chain link tube radius
-const CHAIN_LINK_W = 0.04;    // chain link width
-const CHAIN_LINK_H = 0.06;    // chain link height
-const CAGE_R = 0.11;          // cage radius
-const CAGE_H = 0.22;          // cage height
-const GLASS_T = 0.008;        // glass thickness
-const FLAME_H = 0.12;         // flame height
+const CHAIN_TOP = 0.04;          // chain starts at y = -CHAIN_TOP
+const LINK_PITCH = 0.075;        // target spacing between links
+const LINK_R = 0.0135;           // chain link ring radius
+const LINK_TUBE = 0.0048;        // chain link tube radius
+const RING_R = 0.012;            // ring connecting chain to roof
+const RING_TUBE = 0.0045;
+const ROOF_R = 0.095;            // pointed roof base radius
+const ROOF_H = 0.055;            // pointed roof height
+const CAGE_H = 0.16;             // bar cage height
+const CAGE_R = 0.075;            // bar cage radius
+const BAR_W = 0.012;             // bar width
+const GLASS_R = 0.057;           // hexagonal glass tube radius
+const BASE_R = 0.078;            // round base radius
+const BASE_H = 0.016;            // round base height
+const FLAME_OFF = 0.075;         // flame centre above cage bottom
+const FLAME_W = 0.035;           // flame width
+const FLAME_H = 0.09;            // flame height
 const RAIL_H = 0.16;          // rail height (top of rail head)
 const RAIL_BASE_H = 0.03;     // rail base flange height
 const RAIL_WEB_H = 0.10;      // rail web height
@@ -70,19 +80,28 @@ export const CART = {
   seatY: RAIL_TOP + WHEEL_R + CART_H + CART_RIM + 0.05,  // seat on top of rim
   seatZ: -CART_D * 0.35,
   gauge: GAUGE,
-  floorY: RAIL_TOP + WHEEL_R + CART_WALL,  // cart floor above axle
+  floorY: RAIL_TOP + WHEEL_R + 0.08,  // cart floor above axle
   axleY: RAIL_TOP + WHEEL_R,
 };
 
+// lantern vertical layout, shared by lantern() and LANTERN_LIGHT_Y()
+// drop = distance from ceiling (y=0) down to the bottom of the chain
+function chainLayout(drop) {
+  const chainLen = drop - CHAIN_TOP;
+  const nLinks = Math.max(2, Math.round(chainLen / LINK_PITCH));
+  const pitch = chainLen / nLinks;
+  const chainBottomY = -drop;
+  const ringY = chainBottomY - RING_R - RING_TUBE;
+  const roofApexY = ringY - RING_R - RING_TUBE;
+  const cageTop = roofApexY - ROOF_H;
+  const cageBottom = cageTop - CAGE_H;
+  const flameY = cageBottom + FLAME_OFF;
+  return { chainLen, nLinks, pitch, chainBottomY, ringY, roofApexY, cageTop, cageBottom, flameY };
+}
+
 // flame light height from ceiling (y=0)
 export function LANTERN_LIGHT_Y(drop) {
-  // links: n = ceil(drop / (CHAIN_LINK_H * 0.85))
-  const n = Math.max(1, Math.ceil(drop / (CHAIN_LINK_H * 0.85)));
-  const chainLen = n * CHAIN_LINK_H * 0.85;
-  const hookTop = 0;  // hook top at y=0
-  const cageBottom = hookTop - chainLen + CHAIN_LINK_H * 0.4;
-  const flameCenter = cageBottom + CAGE_H * 0.5;
-  return flameCenter;
+  return chainLayout(drop).flameY;
 }
 
 // ----- materials (singletons) -------------------------------------------------
@@ -92,51 +111,48 @@ export function materials() {
   const m = {};
   // wood - warm brown
   m.wood = new THREE.MeshStandardMaterial({
-    color: 0x7b5b3a,
+    color: 0x6d5033,
     roughness: 0.85,
     metalness: 0.0,
   });
-  // iron - dark grey
+  // iron - mid grey, matte enough to read without reflections
   m.iron = new THREE.MeshStandardMaterial({
-    color: 0x3a3a3c,
-    roughness: 0.55,
-    metalness: 0.9,
+    color: 0x5b5d61,
+    roughness: 0.6,
+    metalness: 0.35,
   });
-  // rust - reddish brown
+  // rust - brown, not orange
   m.rust = new THREE.MeshStandardMaterial({
-    color: 0x8b4513,
-    roughness: 0.9,
-    metalness: 0.3,
+    color: 0x7a4a2e,
+    roughness: 0.8,
+    metalness: 0.1,
   });
-  // glass - transparent, no transmission (avoids extra render pass)
+  // glass - warm clear tint, no transmission (avoids extra render pass)
   m.glass = new THREE.MeshStandardMaterial({
-    color: 0x88ccff,
+    color: 0xffdca0,
     roughness: 0.1,
     metalness: 0.0,
     transparent: true,
-    opacity: 0.25,
+    opacity: 0.18,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
-  // flame - emissive
+  // flame - warm emissive-looking solid
   m.flame = new THREE.MeshBasicMaterial({
-    color: 0xff6600,
-    transparent: true,
-    opacity: 0.85,
-    side: THREE.DoubleSide,
-    depthWrite: false,
+    color: 0xffb347,
   });
-  // coal - very dark
+  // coal - near black
   m.coal = new THREE.MeshStandardMaterial({
-    color: 0x0a0a0a,
-    roughness: 0.95,
+    color: 0x1c1d21,
+    roughness: 0.45,
     metalness: 0.05,
   });
-  // gold - shiny yellow
+  // gold - deep gold
   m.gold = new THREE.MeshStandardMaterial({
-    color: 0xffd700,
-    roughness: 0.2,
-    metalness: 1.0,
+    color: 0xc9962e,
+    roughness: 0.35,
+    metalness: 0.5,
+    emissive: 0x3a2400,
   });
   _materials = m;
   return m;
@@ -260,7 +276,7 @@ export function timberSet({ width, height }) {
   return parts;
 }
 
-// ----- lantern ----------------------------------------------------------------
+// ----- lantern -----------------------------------------------------------------
 export function lantern({ drop }) {
   const parts = [];
   const chainGeoms = [];
@@ -269,89 +285,137 @@ export function lantern({ drop }) {
   const flameGeoms = [];
   const hookGeoms = [];
 
-  // hook at y=0 (ceiling): bent rod, top at y=0
-  const hookGeo = getGeom('hook', () => {
-    const g = new THREE.CylinderGeometry(0.01, 0.01, 0.07, 4, 1, true);
-    g.rotateX(PI / 2);
-    g.translate(0, -0.01, 0.035);
+  const L = chainLayout(drop);
+
+  // ceiling plate at y=0 (top flush with ceiling)
+  const plateGeo = getGeom('lanternPlate', () => {
+    const g = new THREE.CylinderGeometry(0.045, 0.045, 0.01, 8);
+    g.translate(0, -0.005, 0);
+    return g;
+  });
+  hookGeoms.push(plateGeo);
+
+  // stub from plate to hook
+  const stubGeo = getGeom('lanternStub', () => {
+    const g = new THREE.CylinderGeometry(0.005, 0.005, 0.022, 6);
+    g.translate(0, -0.021, 0);
+    return g;
+  });
+  hookGeoms.push(stubGeo);
+
+  // hook: inverted half-torus (arch), centred on the axis
+  const hookGeo = getGeom('lanternHook', () => {
+    const g = new THREE.TorusGeometry(0.016, 0.005, 3, 6, PI);
+    g.translate(0, -CHAIN_TOP, 0);
     return g;
   });
   hookGeoms.push(hookGeo);
 
-  // chain: simple cylinder (fixed triangles, represents chain links)
-  // number of links follows drop for LANTERN_LIGHT_Y calculation
-  const nLinks = Math.max(1, Math.ceil(drop / (CHAIN_LINK_H * 0.85)));
-  const chainLen = nLinks * CHAIN_LINK_H * 0.85;
-  const chainGeo = getGeom('chain', () => {
-    // thin cylinder for chain
-    const g = new THREE.CylinderGeometry(CHAIN_LINK_R, CHAIN_LINK_R, chainLen, 4, 1, true);
-    g.translate(0, -chainLen / 2, 0);
+  // chain: real oval links, alternating 90 degrees around y
+  const linkH = 2 * (LINK_R + LINK_TUBE);
+  const stretch = (L.pitch * 1.18) / linkH;
+  const linkBase = getGeom(`lanternLink_${L.pitch.toFixed(4)}`, () => {
+    const g = new THREE.TorusGeometry(LINK_R, LINK_TUBE, 3, 3);
+    g.scale(1, stretch, 1);
     return g;
   });
-  chainGeoms.push(chainGeo);
-
-  // cage: real bars and rings (boxes) - reduced to 4 bars and 4 ring segments
-  const cageBottom = -chainLen + CHAIN_LINK_H * 0.4;
-  const barW = 0.012;
-  const barD = 0.012;
-  // vertical bars (4)
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * TAU;
-    const x = Math.cos(a) * CAGE_R;
-    const z = Math.sin(a) * CAGE_R;
-    const barGeo = getGeom(`cageBar_${i}`, () =>
-      new THREE.BoxGeometry(barW, CAGE_H, barD)
-    );
-    cageGeoms.push(barGeo.clone().translate(x, cageBottom + CAGE_H / 2, z));
-  }
-  // top and bottom rings (4 segments each, as thin boxes)
-  for (const yy of [cageBottom, cageBottom + CAGE_H]) {
-    for (let i = 0; i < 4; i++) {
-      const a1 = (i / 4) * TAU;
-      const a2 = ((i + 1) / 4) * TAU;
-      const x1 = Math.cos(a1) * CAGE_R;
-      const z1 = Math.sin(a1) * CAGE_R;
-      const x2 = Math.cos(a2) * CAGE_R;
-      const z2 = Math.sin(a2) * CAGE_R;
-      const cx = (x1 + x2) / 2;
-      const cz = (z1 + z2) / 2;
-      const len = Math.hypot(x2 - x1, z2 - z1);
-      const angle = Math.atan2(z2 - z1, x2 - x1);
-      const ringGeo = getGeom(`cageRing_${yy}_${i}`, () =>
-        new THREE.BoxGeometry(len, barW, barD)
-      );
-      const ring = ringGeo.clone();
-      ring.rotateY(angle);
-      ring.translate(cx, yy, cz);
-      cageGeoms.push(ring);
-    }
+  for (let i = 0; i < L.nLinks; i++) {
+    const y = -CHAIN_TOP - L.pitch / 2 - i * L.pitch;
+    const link = linkBase.clone();
+    if (i % 2 === 1) link.rotateY(PI / 2);
+    link.translate(0, y, 0);
+    chainGeoms.push(link);
   }
 
-  // glass panes (4 sides)
-  const glassGeo = getGeom('glassPane', () => {
-    const g = new THREE.BoxGeometry(CAGE_R * 1.15, CAGE_H - 0.02, GLASS_T);
+  // ring below the chain, on the roof apex
+  const ringGeo = getGeom(`lanternRing_${drop}`, () => {
+    const g = new THREE.TorusGeometry(RING_R, RING_TUBE, 3, 6);
+    g.translate(0, L.ringY, 0);
     return g;
   });
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * TAU;
-    const pane = glassGeo.clone();
-    pane.rotateY(a);
-    pane.translate(Math.cos(a) * CAGE_R, cageBottom + CAGE_H / 2, Math.sin(a) * CAGE_R);
-    glassGeoms.push(pane);
-  }
+  hookGeoms.push(ringGeo);
 
-  // flame: small cone at center of cage
-  const flameY = cageBottom + CAGE_H * 0.5;
-  const flameGeo = getGeom('flame', () =>
-    new THREE.ConeGeometry(0.035, FLAME_H, 6)
+  // pointed iron roof (cone) under the ring
+  const roofGeo = getGeom(`lanternRoof_${drop}`, () => {
+    const g = new THREE.ConeGeometry(ROOF_R, ROOF_H, 10);
+    g.translate(0, L.roofApexY - ROOF_H / 2, 0);
+    return g;
+  });
+  cageGeoms.push(roofGeo);
+
+  // small finial where roof meets ring is the ring itself; roof eave ring
+  const eaveGeo = getGeom(`lanternEave_${drop}`, () => {
+    const g = new THREE.TorusGeometry(ROOF_R - 0.004, 0.006, 3, 6);
+    g.rotateX(PI / 2);
+    g.translate(0, L.cageTop, 0);
+    return g;
+  });
+  cageGeoms.push(eaveGeo);
+
+  // 6 vertical bars
+  const barGeo = getGeom('lanternBar', () =>
+    new THREE.BoxGeometry(BAR_W, CAGE_H, BAR_W)
   );
-  flameGeoms.push(flameGeo.clone().translate(0, flameY, 0));
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU;
+    cageGeoms.push(barGeo.clone().translate(
+      Math.cos(a) * CAGE_R, L.cageBottom + CAGE_H / 2, Math.sin(a) * CAGE_R
+    ));
+  }
 
-  if (hookGeoms.length) parts.push({ geometry: mergeGeoms(hookGeoms), materialKey: 'iron' });
-  if (chainGeoms.length) parts.push({ geometry: mergeGeoms(chainGeoms), materialKey: 'iron' });
-  if (cageGeoms.length) parts.push({ geometry: mergeGeoms(cageGeoms), materialKey: 'iron' });
-  if (glassGeoms.length) parts.push({ geometry: mergeGeoms(glassGeoms), materialKey: 'glass' });
-  if (flameGeoms.length) parts.push({ geometry: mergeGeoms(flameGeoms), materialKey: 'flame' });
+  // round base with a rim
+  const baseGeo = getGeom(`lanternBase_${drop}`, () => {
+    const g = new THREE.CylinderGeometry(BASE_R, BASE_R * 0.92, BASE_H, 8);
+    g.translate(0, L.cageBottom - BASE_H / 2, 0);
+    return g;
+  });
+  cageGeoms.push(baseGeo);
+  const baseRimGeo = getGeom(`lanternBaseRim_${drop}`, () => {
+    const g = new THREE.TorusGeometry(BASE_R - 0.004, 0.008, 3, 8);
+    g.rotateX(PI / 2);
+    g.translate(0, L.cageBottom - 0.002, 0);
+    return g;
+  });
+  cageGeoms.push(baseRimGeo);
+
+  // glass: one hexagonal tube inside the bars
+  const glassGeo = getGeom(`lanternGlass_${drop}`, () => {
+    const g = new THREE.CylinderGeometry(GLASS_R, GLASS_R, CAGE_H - 0.03, 6, 1, true);
+    g.translate(0, L.cageBottom + CAGE_H / 2, 0);
+    return g;
+  });
+  glassGeoms.push(glassGeo);
+
+  // oil burner: small cylinder with a wick stub
+  const burnerGeo = getGeom(`lanternBurner_${drop}`, () => {
+    const g = new THREE.CylinderGeometry(0.013, 0.016, 0.03, 6);
+    g.translate(0, L.cageBottom + 0.015, 0);
+    return g;
+  });
+  cageGeoms.push(burnerGeo);
+
+  // teardrop flame: lathe profile, bulb at the bottom tapering to a point
+  const flameGeo = getGeom(`lanternFlame_${drop}`, () => {
+    const pts = [
+      new THREE.Vector2(0.001, -FLAME_H / 2),
+      new THREE.Vector2(0.0105, -FLAME_H / 2 + 0.013),
+      new THREE.Vector2(FLAME_W / 2, -FLAME_H / 2 + 0.033),
+      new THREE.Vector2(FLAME_W / 2 - 0.003, -FLAME_H / 2 + 0.052),
+      new THREE.Vector2(0.009, FLAME_H / 2 - 0.020),
+      new THREE.Vector2(0.0035, FLAME_H / 2 - 0.008),
+      new THREE.Vector2(0.001, FLAME_H / 2),
+    ];
+    const g = new THREE.LatheGeometry(pts, 4);
+    g.translate(0, L.flameY, 0);
+    return g;
+  });
+  flameGeoms.push(flameGeo);
+
+  parts.push({ geometry: mergeGeoms(hookGeoms), materialKey: 'iron' });
+  parts.push({ geometry: mergeGeoms(chainGeoms), materialKey: 'iron' });
+  parts.push({ geometry: mergeGeoms(cageGeoms), materialKey: 'iron' });
+  parts.push({ geometry: mergeGeoms(glassGeoms), materialKey: 'glass' });
+  parts.push({ geometry: mergeGeoms(flameGeoms), materialKey: 'flame' });
 
   return parts;
 }
