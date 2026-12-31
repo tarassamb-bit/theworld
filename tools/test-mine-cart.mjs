@@ -145,22 +145,29 @@ function testCartOnTrack(name, track, duration = 5) {
 function runTests() {
   console.log('\n=== makeTrack tests with arrays ===');
 
-  // Closed track test skipped - closed track support is incomplete (returns NaN)
-  // const points = [
-  //   [0, 0, 0],
-  //   [10, 0, 0],
-  //   [10, 0, 10],
-  //   [0, 0, 10],
-  // ];
-  // const track = makeTrack(points, { closed: true, radius: 2 });
-  // console.log(`Track length: ${track.length.toFixed(3)}`);
-  // assert(track.length > 35 && track.length < 50, `closed track length reasonable`);
-  // const start = track.at(0);
-  // assert(Math.abs(start.pos.x - 0) < 1e-6 && Math.abs(start.pos.z - 0) < 1e-6, 'at(0) returns first point');
-  //
-  // const nearest = track.nearest([5, 0, 0]);
-  // console.log(`nearest([5,0,0]): s=${nearest.s.toFixed(3)}, dist=${nearest.distance.toFixed(6)}`);
-  // assert(approxEqual(nearest.s, 5, 0.05), 'nearest on straight segment with array input');
+  const points = [
+    [0, 0, 0],
+    [10, 0, 0],
+    [10, 0, 10],
+    [0, 0, 10],
+  ];
+  try {
+    makeTrack(points, { closed: true, radius: 2 });
+    assert(false, 'closed tracks should be rejected');
+  } catch (e) {
+    console.log(`  Closed track correctly rejected: ${e.message}`);
+    assert(e.message.includes('Closed tracks not supported'), 'correct error message');
+  }
+
+  const track = makeTrack(points, { closed: false, radius: 2 });
+  console.log(`Track length: ${track.length.toFixed(3)}`);
+  assert(track.length > 25 && track.length < 35, `open track length reasonable`);
+  const start = track.at(0);
+  assert(Math.abs(start.pos.x - 0) < 1e-6 && Math.abs(start.pos.z - 0) < 1e-6, 'at(0) returns first point');
+
+  const nearest = track.nearest([5, 0, 0]);
+  console.log(`nearest([5,0,0]): s=${nearest.s.toFixed(3)}, dist=${nearest.distance.toFixed(6)}`);
+  assert(approxEqual(nearest.s, 5, 0.05), 'nearest on straight segment with array input');
 
   console.log('\n=== Track validation walks ===');
 
@@ -349,7 +356,7 @@ function runTests() {
     [10, 5, 10],
     [0, -5, 10],
     [0, -5, 0],
-  ], { closed: true, radius: 2 });
+  ], { closed: false, radius: 2 });
   const crazyCart = makeCart(crazyTrack, { s: 0 });
   for (let i = 0; i < 1000; i++) {
     crazyCart.update(0.016, { throttle: (Math.random() - 0.5) * 2, brake: Math.random() < 0.1 });

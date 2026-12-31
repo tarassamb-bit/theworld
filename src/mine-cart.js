@@ -59,24 +59,31 @@ function angleBetween(a, b) {
   return Math.acos(clamp(dot(norm(a), norm(b)), -1, 1));
 }
 
-  function toVec3(p) {
-    if (Array.isArray(p)) return { x: p[0], y: p[1], z: p[2] };
-    return { x: p.x, y: p.y, z: p.z };
-  }
+function toVec3(p) {
+  if (Array.isArray(p)) return { x: p[0], y: p[1], z: p[2] };
+  return { x: p.x, y: p.y, z: p.z };
+}
 
-  function makeTrack(points, { closed = false, radius = 3 } = {}) {
+function makeTrack(points, { closed = false, radius = 3 } = {}) {
   if (!points || points.length < 2) {
     throw new Error('Need at least 2 points');
   }
+  if (closed) {
+    throw new Error('Closed tracks not supported by mine layout (no loops in mine)');
+  }
 
+  const pts = points.map(toVec3);
   const segments = [];
   let totalLength = 0;
 
   function pointAt(i) {
-    return toVec3(points[i % points.length]);
+    return pts[i % pts.length];
   }
 
-  const numSegments = closed ? points.length : points.length - 1;
+  const numSegments = closed ? pts.length : pts.length - 1;
+
+  // Track the actual start of the straight for chaining segments
+  let straightStart = pointAt(0);
 
   for (let i = 0; i < numSegments; i++) {
     const p0 = pointAt(i);
@@ -97,7 +104,10 @@ function angleBetween(a, b) {
     const angle = hasNext ? angleBetween(dir01, dir12) : 0;
     const canRound = hasNext && angle > 0.01 && angle < Math.PI - 0.01;
 
-    let straightLen = l01;
+    // Available length from straightStart to corner p1
+    const availLen = len(sub(p1, straightStart));
+
+    let straightLen = availLen;
     let arcLen = 0;
     let arcCenter = null;
     let arcStart = null;
@@ -106,29 +116,41 @@ function angleBetween(a, b) {
     let arcDir = 1;
 
     if (canRound) {
-      const maxRadius = Math.min(l01, l12) * 0.45;
+      const maxRadius = Math.min(availLen, l12) * 0.5;
       const r = Math.min(radius, maxRadius);
       const tanHalf = Math.tan(angle / 2);
-      const straightCut = r * tanHalf;
+      const straightCut = r * Math.tan(angle / 2);
 
-      if (straightCut < l01 && straightCut < l12) {
-        straightLen = l01 - straightCut;
+      const maxCut = availLen * 0.5;
+      const cut = Math.min(straightCut, maxCut);
+
+      if (cut > 0 && cut < availLen && cut < l12) {
+        straightLen = availLen - cut;
         arcLen = r * angle;
 
         const n = norm(cross(dir01, dir12));
         arcAxis = n;
         arcDir = dot(cross(dir01, dir12), n) > 0 ? 1 : -1;
 
-        const corner = add(p0, mul(dir01, straightLen));
-        arcCenter = add(corner, mul(norm(add(mul(dir01, -1), dir12)), r / Math.sin(angle / 2)));
-        arcStart = corner;
-        arcEnd = add(corner, mul(dir12, straightCut));
+        // Arc starts at distance `cut` from corner along first segment
+        arcStart = add(straightStart, mul(dir01, straightLen));
+        // Arc ends at distance `cut` from corner along second segment
+        arcEnd = add(p1, mul(dir12, cut));
+
+        // Arc center is at distance r / sin(angle/2) from corner along bisector
+        const bisector = norm(add(mul(dir01, -1), dir12));
+        arcCenter = add(p1, mul(bisector, r / Math.sin(angle / 2)));
       }
+    }
+
+    if (arcLen === 0) {
+      arcEnd = p1;
     }
 
     segments.push({
       p0,
       p1,
+      straightStart,
       dir: dir01,
       straightLen,
       arcLen,
@@ -141,6 +163,8 @@ function angleBetween(a, b) {
     });
 
     totalLength += straightLen + arcLen;
+    // Next segment's straight starts at this segment's arcEnd
+    straightStart = arcEnd;
   }
 
   function at(s) {
@@ -159,7 +183,7 @@ function angleBetween(a, b) {
     }
 
     if (localS < seg.straightLen || seg.arcLen === 0) {
-      const pos = add(seg.p0, mul(seg.dir, clamp(localS, 0, seg.straightLen)));
+      const pos = add(seg.straightStart, mul(seg.dir, clamp(localS, 0, seg.straightLen)));
       const forward = seg.dir;
       const up = vec3(0, 1, 0);
       const right = cross(forward, up);
@@ -204,14 +228,15 @@ function angleBetween(a, b) {
   }
 
   function nearest(pos) {
+    pos = toVec3(pos);
     let bestS = 0;
     let bestDist = Infinity;
 
     for (const seg of segments) {
-      const v = sub(pos, seg.p0);
+      const v = sub(pos, seg.straightStart);
       const proj = dot(v, seg.dir);
       if (proj >= 0 && proj <= seg.straightLen) {
-        const closest = add(seg.p0, mul(seg.dir, proj));
+        const closest = add(seg.straightStart, mul(seg.dir, proj));
         const d = len(sub(pos, closest));
         if (d < bestDist) {
           bestDist = d;
@@ -240,6 +265,22 @@ function angleBetween(a, b) {
             }
           }
         }
+      }
+    }
+
+    if (totalLength > 0) {
+      const first = segments[0];
+      const d0 = len(sub(pos, first.straightStart));
+      if (d0 < bestDist) {
+        bestDist = d0;
+        bestS = 0;
+      }
+      const last = segments[segments.length - 1];
+      const lastEnd = last.arcLen > 0 ? last.arcEnd : add(last.straightStart, mul(last.dir, last.straightLen));
+      const d1 = len(sub(pos, lastEnd));
+      if (d1 < bestDist) {
+        bestDist = d1;
+        bestS = totalLength;
       }
     }
 
