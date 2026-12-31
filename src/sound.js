@@ -226,9 +226,15 @@ export function makeSound() {
         x = new (window.AudioContext || window.webkitAudioContext)();
         master = x.createGain();
         master.gain.value = on ? 0.8 : 0;
+        const compressor = x.createDynamicsCompressor();
+        compressor.threshold.value = -10;
+        compressor.knee.value = 30;
+        compressor.ratio.value = 12;
+        compressor.attack.value = 0.003;
+        compressor.release.value = 0.15;
         analyser = x.createAnalyser();
         analyser.fftSize = 256;
-        master.connect(analyser).connect(x.destination);
+        master.connect(compressor).connect(analyser).connect(x.destination);
 
         nodes.engine = null;
         nodes.drift = makeDrift();
@@ -292,20 +298,18 @@ export function makeSound() {
         const throttle = Math.abs(s.rideThrottle || 0);
         if (e.type === 'boat') {
           // Boat: steady motor sound based on speed
-          const targetGain = 0.15 + speedKmh * 0.005;
+          const targetGain = 0.07 + speedKmh * 0.0025;
           setGain(e.gain.gain, targetGain);
           setGain(e.oscGain.gain, 1);
           setGain(e.noiseGain.gain, targetGain * 0.3);
           e.setFreq(60 + speedKmh * 0.4);
         } else {
-          // Car: gear steps with RPM that drops at gear changes
-          const idle = throttle === 0 ? 0.15 : 0;
+          // Car: targetGain = k * (0.075 + 0.065 * throttle + 0.015 * gear)
           const gearSteps = [0, 25, 45, 65, 85];
           let gear = 0;
           for (let i = gearSteps.length - 1; i >= 0; i--) if (speedKmh >= gearSteps[i]) { gear = i; break; }
-          const targetRPM = idle + throttle * 0.85 + gear * 0.15;
-          const gainMult = e.type === 'fast' ? 0.6 : 0.5;
-          const targetGain = targetRPM * gainMult;
+          const k = e.type === 'fast' ? 1.3 : 1.0;
+          const targetGain = k * (0.075 + 0.065 * throttle + 0.015 * gear);
           setGain(e.gain.gain, targetGain);
           setGain(e.oscGain.gain, 1); // constant unity gain for oscillators
           setGain(e.noiseGain.gain, targetGain * 0.5);
@@ -321,11 +325,11 @@ export function makeSound() {
       const onSand = s.rideOnSand || false;
       const drifting = s.rideDrift > 0.3 && Math.abs(s.rideSlide || 0) > 1.5 && s.rideOnGround && !paused;
       if (drifting && !onSand) {
-        setGain(nodes.drift.gain.gain, clamp((s.rideDrift || 0) * Math.abs(s.rideSlide || 0) * 0.08, 0, 0.6));
+        setGain(nodes.drift.gain.gain, clamp((s.rideDrift || 0) * Math.abs(s.rideSlide || 0) * 0.08, 0, 0.25));
         setFreq(nodes.drift.filter.frequency, 2800 + Math.abs(s.rideSlide || 0) * 200, 0.1);
         setGain(nodes.sandHiss.gain.gain, 0);
       } else if (drifting && onSand) {
-        setGain(nodes.sandHiss.gain.gain, clamp((s.rideDrift || 0) * Math.abs(s.rideSlide || 0) * 0.05, 0, 0.3));
+        setGain(nodes.sandHiss.gain.gain, clamp((s.rideDrift || 0) * Math.abs(s.rideSlide || 0) * 0.05, 0, 0.2));
         setGain(nodes.drift.gain.gain, 0);
       } else {
         setGain(nodes.drift.gain.gain, 0);
