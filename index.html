@@ -54,6 +54,7 @@ h1{margin:0;font-size:clamp(56px,10vw,136px);line-height:.88;font-weight:800;let
 #list{display:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}#list button{background:#f0dfbd;padding:8px}@media(max-width:760px){#pins{display:none}#list{display:grid}}
 .set{margin-top:14px}.set>span{display:block;font-weight:800;margin-bottom:5px}.set>div{display:flex;flex-wrap:wrap;gap:8px}input[type=range]{width:100%;height:32px;accent-color:var(--hot);font-size:16px}
 #keys{display:grid;grid-template-columns:auto 1fr;gap:2px 16px}#keys b{font-weight:800}#keys i{font-style:normal}@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#mineFade{position:fixed;inset:0;z-index:999;background:#0a0908;opacity:0;pointer-events:none;transition:opacity .08s linear}
 </style>
 <!-- Refresh module versions together when publishing game changes. -->
 <script type="importmap">
@@ -64,12 +65,14 @@ h1{margin:0;font-size:clamp(56px,10vw,136px);line-height:.88;font-weight:800;let
     "./src/buses.js": "./src/buses.js?v=20261231bus1",
     "./src/center.js": "./src/center.js?v=e0f7c0ed9dfd",
     "./src/kit.js": "./src/kit.js?v=a617f0bf8a81",
-    "./src/land.js": "./src/land.js?v=5b300607a051",
+    "./src/land.js": "./src/land.js?v=mine20261231e",
     "./src/life.js": "./src/life.js?v=b4dfb03c5955",
+    "./src/mine.js": "./src/mine.js?v=mine20261231g",
     "./src/nature.js": "./src/nature.js?v=c946b47b58a9",
     "./src/people.js": "./src/people.js?v=b91ce2f4a607",
-    "./src/places.js": "./src/places.js?v=68c4753da0a1",
-    "./src/player.js": "./src/player.js?v=shore-ground-20261231a",
+    "./src/mine-props.js": "./src/mine-props.js?v=mineprops600295b",
+    "./src/places.js": "./src/places.js?v=mine20261231j",
+    "./src/player.js": "./src/player.js?v=mine20261231mineexit",
     "./src/post.js": "./src/post.js?v=a029a9d4ec02",
     "./src/roundabouts.js": "./src/roundabouts.js?v=5c04e0b6ef17",
     "./src/show.js": "./src/show.js?v=19de4291cc7c",
@@ -78,7 +81,7 @@ h1{margin:0;font-size:clamp(56px,10vw,136px);line-height:.88;font-weight:800;let
     "./src/village.js": "./src/village.js?v=12608b790ad7",
     "./src/water.js": "./src/water.js?v=18fc2f49b6a0",
     "./src/world-data.js": "./src/world-data.js?v=e0014cb101a4",
-    "./src/world.js": "./src/world.js?v=8ab9d2217329",
+    "./src/world.js": "./src/world.js?v=mine20261231f",
     "./src/sand.js": "./src/sand.js?v=141b3932fef3",
     "./src/beach.js": "./src/beach.js?v=1730000701",
     "./src/boats.js": "./src/boats.js?v=1730000702",
@@ -88,6 +91,7 @@ h1{margin:0;font-size:clamp(56px,10vw,136px);line-height:.88;font-weight:800;let
 </script>
 </head>
 <body>
+<div id="mineFade" aria-hidden="true"></div>
 <canvas id="view" tabindex="0" aria-label="The island of Dranlandia in 3D"></canvas>
 <main id="title">
   <h1>Dranlandia</h1>
@@ -116,6 +120,6 @@ h1{margin:0;font-size:clamp(56px,10vw,136px);line-height:.88;font-weight:800;let
   <div class="set"><span>Picture quality</span><div id="q"></div><small id="fps"></small></div>
   <div class="set"><span>Controls</span><div id="keys" style="display:grid"><b>W A S D</b><i>Move and drive</i><b>Mouse</b><i>Look, scroll to zoom</i><b>Shift</b><i>Run, or go faster</i><b>Space</b><i>Jump, or fly up</i><b>Ctrl or Q</b><i>Fly down</i><b>F</b><i>Fly or land</i><b>E</b><i>Talk, drive, get out</i><b>C</b><i>See through your eyes</i><b>M</b><i>Map</i><b>V</b><i>Watch people</i><b>P</b><i>Photo camera, stops time</i></div></div>
 </div></div>
-<script type="module" src="./src/main.js?v=20261231main11"></script>
+<script type="module" src="./src/main.js?v=mine20261231testmoved"></script>
 </body>
 </html>
