@@ -25,17 +25,17 @@ export function makePlayer(crowd, cam, vehicles, life) {
   let cartAirborne = false, cartVy = 0;
   p.dragged = () => lastDrag = T;
   p.goto = (x, z, yaw) => { if (p.ride) leave(); p.pos.set(x, Math.max(w.groundAt(x, z), w.waterAt(x, z)) + .1, z); p.vel.set(0, 0, 0); if (yaw !== undefined) { p.yaw = yaw; c.yaw = yaw; } c.at.copy(p.pos); };
-  p.fly = v => { if (p.ride) leave(); p.mode = v ? 'fly' : 'walk'; if (v) { p.vel.set(0, 5, 0); p.pos.y += .5; } };
+  p.fly = v => { if (p.ride) leave(); p.mode = v ? 'fly' : 'walk'; if (v) { p.vel.set(0, 5, 0); p.pos.y += .5; } else p.vel.set(0, 0, 0); };
   function leave() {
     const v = p.ride, o = v.g.position, s = Math.sin(v.yaw), k = Math.cos(v.yaw);
     if (cartAirborne) settle(v, o.x, o.z, v.yaw, o.y);
     v.exhaust?.forEach(plume => plume.visible = false);
     cartAirborne = false; cartVy = 0;
-    p.ride = null; p.mode = 'walk'; v.v = v.slide = v.drift = 0;
+    p.ride = null; p.mode = 'walk'; p.vel.set(0, 0, 0); v.v = v.slide = v.drift = 0;
     for (const [a, b] of [[1.9, 0], [-1.9, 0], [0, -3], [0, 3], [3.4, 0], [-3.4, 0]]) { const x = o.x + k * a + s * b, z = o.z - s * a + k * b, g = w.groundAt(x, z, o.y + 2.2, 0), wa = w.waterAt(x, z); if (v.type !== 'boat' || g > wa - .6) { p.pos.set(x, Math.max(g, v.type === 'boat' ? wa : g), z); return; } }
     p.pos.copy(o); p.pos.x += k * 2; p.pos.z -= s * 2;
   }
-  p.use = () => { if (p.ride) return leave(); const n = p.near; if (!n) return; if (n.g) { p.ride = n; p.mode = 'ride'; n.v = n.st = n.slide = n.drift = 0; c.yaw = n.yaw; } else return n; };
+  p.use = () => { if (p.ride) return leave(); const n = p.near; if (!n) return; if (n.g) { p.vel.set(0, 0, 0); p.ride = n; p.mode = 'ride'; n.v = n.st = n.slide = n.drift = 0; c.yaw = n.yaw; } else return n; };
   p.nearest = () => { if (p.ride) return p.near = null; let b = null, d = p.mode === 'fly' ? 6 : 3.4; for (const r of life.list) if (!r.hidden) { const q = Math.hypot(r.x - p.pos.x, r.z - p.pos.z) + Math.abs(r.y - p.pos.y) * .5 - .5; if (q < d) { d = q; b = r; } } for (const v of vehicles) { const q = Math.hypot(v.g.position.x - p.pos.x, v.g.position.z - p.pos.z) + Math.abs(v.g.position.y - p.pos.y) * .4 - (v.type === 'boat' ? 2.6 : v.type === 'car' ? .8 : 0); if (q < d) { d = q; b = v; } } return p.near = b; };
   function cartInput(v, dt, sandC, onGround) {
     const throttle = inp.jump ? 0 : inp.y;
@@ -256,7 +256,7 @@ export function makePlayer(crowd, cam, vehicles, life) {
       if (sand) sp *= .86;
       const grip = p.air > .1 ? 2.5 : sand ? (mv > .1 ? 4.4 : 2.0) : 11;
       const k = 1 - Math.exp(-dt * grip); p.vel.x = lerp(p.vel.x, Math.sin(dir) * sp * mv, k); p.vel.z = lerp(p.vel.z, Math.cos(dir) * sp * mv, k);
-      if (sand && p.air < .1) { p.vel.x += n.x * 9.5 * dt; p.vel.z += n.z * 9.5 * dt; const n2 = Math.hypot(p.vel.x, p.vel.z); if (n2 > 11.5) { p.vel.x *= 11.5 / n2; p.vel.z *= 11.5 / n2; } }
+      if (sand && p.air < .1 && mv > .01) { p.vel.x += n.x * 9.5 * dt; p.vel.z += n.z * 9.5 * dt; const n2 = Math.hypot(p.vel.x, p.vel.z); if (n2 > 11.5) { p.vel.x *= 11.5 / n2; p.vel.z *= 11.5 / n2; } }
       const y0 = o.y, steps=Math.max(1,Math.ceil(Math.hypot(p.vel.x,p.vel.z)*dt/.35)), dx=p.vel.x*dt/steps, dz=p.vel.z*dt/steps; for(let i=0;i<steps;i++){ const prev={x:o.x,y:o.y,z:o.z}; o.x+=dx; o.z+=dz; w.mineCollision(o,prev,.38,1.8); w.collide(o,.38,1.8); }
 
       // Barrier check for walking/swimming

@@ -21,7 +21,7 @@ export function makeSky(scene, U) {
   const sun = new THREE.DirectionalLight('#fff', 3), hemi = new THREE.HemisphereLight('#bcdcff', '#8a7f5c', 1.2), clouds = cloudPic(); scene.add(sun, sun.target, hemi);
   sun.castShadow = true; const s = sun.shadow; s.mapSize.set(2048, 2048); s.bias = -.0006; s.normalBias = .3; s.camera.near = 1; s.camera.far = 900;
   const size = r => { s.camera.left = s.camera.bottom = -r; s.camera.right = s.camera.top = r; s.camera.updateProjectionMatrix(); s.r = r; }; size(120); const N = { value: 12 };
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: { uZen: U.zenith, uFog: U.fog, uSunD: U.sunDir, uSunC: U.sunColor, uNight: U.night, uT: U.time, uDay: U.day, tCl: { value: clouds }, uN: N },
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: true, uniforms: { uZen: U.zenith, uFog: U.fog, uSunD: U.sunDir, uSunC: U.sunColor, uNight: U.night, uT: U.time, uDay: U.day, tCl: { value: clouds }, uN: N },
     vertexShader: `varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position*100.,1.); gl_Position=p.xyww; }`,
     fragmentShader: `precision highp float; varying vec3 vD; uniform vec3 uZen,uFog,uSunD,uSunC; uniform float uNight,uT,uDay; uniform int uN; uniform sampler2D tCl;
  float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z);} float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
@@ -35,7 +35,7 @@ export function makeSky(scene, U) {
   for(int i=0;i<26;i++){ if(i>=uN||T<.04) break; float t=(float(i)+nz)/float(uN), hh=mix(lo,hi,t); vec2 p=cameraPosition.xz+d.xz/d.y*mix(lo,hh,mix(.24,1.,smoothstep(.12,.6,d.y))); float k=dens(p,t,l); if(k<.01) continue; float up=dens(p+sd*110.,min(1.,t+.22),l+.5), up2=dens(p+sd*260.,min(1.,t+.5),l+1.); float li=exp(-up*1.5-up2*1.1)*(.45+.55*t); vec3 cc=mix(uZen,uFog,.55)*(.42+.5*t)+uSunC*li*ph*1.15; float al=1.-exp(-k*22./float(uN)); S+=T*al*cc; T*=1.-al; }
   float hz=smoothstep(.012,.14,d.y); vec3 cl=col*T+S; col=mix(col,cl,hz); }
  gl_FragColor=vec4(col,1.);
- }` })); dome.frustumCulled = false; dome.renderOrder = -10; scene.add(dome);
+  }` })); dome.frustumCulled = false; dome.renderOrder = 999; scene.add(dome);
   const dir = new THREE.Vector3(), v = new THREE.Vector3(), sunC = c('#fff');
   return { sun, size, clouds, steps: N, update(hour, t, f) {
     let i = 0; while (KEYS[i + 1][0] < hour) i++; const a = KEYS[i], b = KEYS[i + 1], k = (hour - a[0]) / (b[0] - a[0]);
