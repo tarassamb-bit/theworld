@@ -4,6 +4,9 @@ import * as w from './world.js';
 import { eventAt } from './show.js';
 import { Kit, mesh, paint, cyl, ball, orb, slab, ring, cone, dome, box, lathe } from './kit.js';
 const { heightAt: Y, D } = w, PI = Math.PI, DARK = '#3b3947';
+const WORLD_RADIUS = 6400;
+const BARRIER_MARGIN = 200;
+const BARRIER_RADIUS = WORLD_RADIUS - BARRIER_MARGIN;
 
 // ---------------------------------------------------------- vehicles
 const windshield = new THREE.PlaneGeometry(1.43, 1.02);
@@ -130,7 +133,7 @@ export function makeCar(U, c = '#e2725b', fast = false) {
   glass.rotation.x = -.24;
   g.add(glass);
   for (const [x, z] of [[-.88, 1.2], [.88, 1.2], [-.88, -1.2], [.88, -1.2]]) { const m = mesh(q, U), p = new THREE.Group(); p.position.set(x, .43, z); p.add(m); g.add(p); wh.push(p); }
-  return { type: 'car', g, fast, wheels: wh, exhaust, seat: [.38, .28, -.04], r: 1.35, len: 1.5 };
+  return { type: 'car', g, fast, wheels: wh, exhaust, seat: [.38, .28, -.04], r: 1.35, len: 1.5, submerged: false };
 }
 function bikeKit(c) { const k = new Kit(); for (const z of [-.55, .55]) { k.add(ring(.09, 22), DARK, 0, .36, z, .33, .33, .33, { r: [0, PI / 2, 0] }); for (let i = 0; i < 4; i++) k.add(box(), '#dfe5ea', 0, .36, z, .012, .64, .012, { r: [i * .785, 0, 0] }); } const f = (a, b, r = .028) => k.beam(c, a, b, r); f([0, .36, -.55], [0, .72, -.2]); f([0, .36, -.55], [0, .33, -.02]); f([0, .33, -.02], [0, .72, -.2]); f([0, .33, -.02], [0, .78, .38]); f([0, .7, -.2], [0, .82, .36]); f([0, .36, .55], [0, 1, .33]); k.beam(DARK, [-.26, 1.02, .28], [.26, 1.02, .28], .024); f([0, .7, -.2], [0, .88, -.25]); k.add(slab(.17, .28, .06, .07, .02), '#7a5638', 0, .87, -.26); k.add(slab(.34, .26, .05, .22, .03), '#c99a66', 0, .84, .52); k.add(orb(8), '#fff3c4', 0, .84, .68, .05, .05, .04, { g: 1.6 }); return k; }
 export function makeBike(U, c = '#4f9d8f') { const g = new THREE.Group(); g.add(mesh(bikeKit(c), U)); return { type: 'bike', g, wheels: [], seat: [0, .02, -.16], r: .45, len: .55 }; }
@@ -222,7 +225,18 @@ export function makeLife(U, P, crowd, scene, show, jobs) {
       flock.forEach((s, i) => { if ((s.t -= dt) < 0) { s.go = R() < .5 ? .7 : 0; s.t = 2 + R() * 6; if (s.go) s.to = Math.atan2(s.p.x + (R() - .5) * 15 - s.x, s.p.z + (R() - .5) * 13 - s.z); } if (s.go) { s.ry = turn(s.ry, s.to, dt * 2); const nx = s.x + Math.sin(s.ry) * s.go * dt, nz = s.z + Math.cos(s.ry) * s.go * dt; if (Math.hypot(nx - s.p.x, nz - s.p.z) < 10.5) { s.x = nx; s.z = nz; } s.ph += dt * 9; } Eu.set(s.go ? 0 : .16 * Math.max(0, Math.sin(t * .7 + i)), s.ry, 0); M.compose(V.set(s.x, Y(s.x, s.z) + Math.abs(Math.sin(s.ph)) * .06 * (s.go ? 1 : 0), s.z), Q.setFromEuler(Eu), O.setScalar(.85 + (i % 5) * .08)); sheep.setMatrixAt(i, M); }); sheep.instanceMatrix.needsUpdate = true;
       gp.forEach((g, i) => { const a = g.a + t * g.v; Eu.set(0, -a + (g.v > 0 ? PI : 0), g.v > 0 ? .3 : -.3); const x = g.x + Math.cos(a) * g.r, z = g.z + Math.sin(a) * g.r * .7; M.compose(V.set(x, Math.max(g.h, Y(x, z) + 9) + Math.sin(t * .4 + i) * 3, z), Q.setFromEuler(Eu), O.set(1.5, 1.5, 1.5)); gulls.setMatrixAt(i, M); }); gulls.instanceMatrix.needsUpdate = true;
       const [bx, bz] = w.map(545, 345); dol.forEach(({ m, i }) => { const a = t * .11 + i * .09, c = (t * .42 + i * .23) % 1, r = 78, x = bx + Math.cos(a) * r * 1.4, z = bz + Math.sin(a) * r * .5; m.position.set(x, Math.sin(c * PI * 2) * 1.7 - .8, z); m.rotation.set(-Math.cos(c * PI * 2) * .8, Math.atan2(-Math.sin(a) * 1.4, Math.cos(a) * .5), 0, 'YXZ'); });
-      for (const c of traffic) { const block = Math.hypot(me.x - c.v.g.position.x, me.z - c.v.g.position.z) < 7; if (!block) c.s = (c.s + dt * 4.2) % loop.length; const at = s => { const i = Math.floor(s), f = s - i, a = loop[i % loop.length], b = loop[(i + 1) % loop.length]; return [w.lerp(a[0], b[0], f), w.lerp(a[1], b[1], f)]; }, [x, z] = at(c.s), b = at(c.s + 1.6), dx = b[0] - x, dz = b[1] - z; settle(c.v, x, z, Math.atan2(dx, dz), 1e9); if (!block) for (const q of c.v.wheels) q.children[0].rotation.x += dt * 19; }
+      for (const c of traffic) { const block = Math.hypot(me.x - c.v.g.position.x, me.z - c.v.g.position.z) < 7; if (!block) c.s = (c.s + dt * 4.2) % loop.length; const at = s => { const i = Math.floor(s), f = s - i, a = loop[i % loop.length], b = loop[(i + 1) % loop.length]; return [w.lerp(a[0], b[0], f), w.lerp(a[1], b[1], f)]; }, [x, z] = at(c.s), b = at(c.s + 1.6), dx = b[0] - x, dz = b[1] - z; settle(c.v, x, z, Math.atan2(dx, dz), 1e9);
+
+      // Barrier check for traffic cars
+      const o = c.v.g.position;
+      const dist = Math.hypot(o.x, o.z);
+      if (dist > BARRIER_RADIUS) {
+        const scale = BARRIER_RADIUS / dist;
+        o.x *= scale;
+        o.z *= scale;
+      }
+
+      if (!block) for (const q of c.v.wheels) q.children[0].rotation.x += dt * 19; }
     } };
 }
 export function turn(a, b, k) { let d = (b - a) % (2 * PI); if (d > PI) d -= 2 * PI; if (d < -PI) d += 2 * PI; return a + d * Math.min(1, k); }

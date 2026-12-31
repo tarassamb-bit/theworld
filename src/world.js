@@ -20,90 +20,113 @@ async function inflate(b64) {
   const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < a.length; i++) a[i] = bin.charCodeAt(i);
   return new Uint8Array(await new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
 }
-// Tunnel distances increase into the hillside. The original ground remains
-// walkable above the excavated passage. Past the entrance cut the mine opens
-// into a branching maze of drifts with two crystal grottos and a deep cavern.
+// A realistic gold & coal mine: headframe, vertical shaft, 4 levels of wide
+// timbered drifts with rails, lanterns, ore veins and big chambers.
 const [mx,mz] = map(236,610);
 export const mine = {
-  x:mx, z:mz, yaw:.15, y:0, start:6, bottom:150, end:168, grade:.25,
-  v0:20, cell:6, nu:9, nv:24, hWalls:null, vWalls:null, chamber:null,
-  floor(d) { return this.y-this.grade*clamp(d-this.start,0,this.bottom-this.start); },
-  depth(x,z) { return (mx-x)*Math.sin(this.yaw)+(mz-z)*Math.cos(this.yaw); },
-  side(x,z) { return (x-mx)*Math.cos(this.yaw)-(z-mz)*Math.sin(this.yaw); },
-  at(lx,lv) { return [this.x+lx*Math.cos(this.yaw)-lv*Math.sin(this.yaw), this.z-lx*Math.sin(this.yaw)-lv*Math.cos(this.yaw)]; },
-  cellCenter(i) { return (i - (this.nu - 1) / 2) * this.cell; },
-  cellAt(u,v) {
-    const i=Math.floor((u+this.nu*this.cell/2)/this.cell), j=Math.floor((v-this.v0)/this.cell);
-    return (i<0||j<0||i>=this.nu||j>=this.nv) ? null : { i, j };
+  x:mx, z:mz, yaw:.15, y:0,
+  levels: [20, 40, 60, 80],
+  shaftR: 3,
+  driftW: 8,
+  driftH: 5,
+  xcutW: 6,
+  xcutH: 5,
+  chamberR: 8,
+  chamberH: 8,
+  timberStep: 3,
+  levelFloor(lv) { return this.y - lv; },
+  toLocal(x,z,y) {
+    const u = (x-mx)*Math.cos(this.yaw)-(z-mz)*Math.sin(this.yaw);
+    const v = (mx-x)*Math.sin(this.yaw)+(mz-z)*Math.cos(this.yaw);
+    const w = this.y - y;
+    return { u, v, w };
   },
-  ceilingAt(i,j) { return this.chamber && this.chamber[j*this.nu+i] ? (this.chamber[j*this.nu+i]===2 ? 6.3 : 5.4) : 4.4; }
+  toWorld(u,v,w) {
+    return [ this.x+u*Math.cos(this.yaw)-v*Math.sin(this.yaw),
+             this.z-u*Math.sin(this.yaw)-v*Math.cos(this.yaw),
+             this.y-w ];
+  },
+  inShaft(u,v,w) { return u*u+v*v < this.shaftR*this.shaftR && w >= 0 && w <= this.levels[3]; },
+  inDrift(u,v,w,L) {
+    const fl=this.levelFloor(L), top=fl+this.driftH;
+    return w>=fl-.5 && w<=top+.5 && Math.abs(u)<=this.driftW && v>=-120 && v<=120;
+  },
+  inXcut(u,v,w,L,V) {
+    const fl=this.levelFloor(L), top=fl+this.xcutH;
+    return w>=fl-.5 && w<=top+.5 && Math.abs(v-V)<=this.xcutW && Math.abs(u)<=50;
+  },
+  inChamber(u,v,w,L,V,S) {
+    const fl=this.levelFloor(L), top=fl+this.chamberH;
+    const uc=S*(50+this.chamberR), vc=V;
+    return w>=fl-.5 && w<=top+.5 && Math.abs(u-uc)<=this.chamberR && Math.abs(v-vc)<=this.chamberR;
+  },
+  floorAt(u,v,w) {
+    if (u*u+v*v < this.shaftR*this.shaftR) {
+      for (const L of this.levels) { const fl=this.levelFloor(L); if (w>=fl-.5 && w<=fl+this.driftH+.5) return fl; }
+      return this.levelFloor(0);
+    }
+    for (let li=0; li<this.levels.length; li++) {
+      const L=this.levels[li], fl=this.levelFloor(L);
+      if (this.inDrift(u,v,w,L) || this.inXcut(u,v,w,L,0) ||
+          [30,60,90,-30,-60,-90].some(V=>this.inXcut(u,v,w,L,V)) ||
+          [30,60,90,-30,-60,-90].some(V=>this.inChamber(u,v,w,L,V,-1) || this.inChamber(u,v,w,L,V,1))) {
+        return fl;
+      }
+    }
+    return null;
+  },
+  depth(x,z) { return (mx-x)*Math.sin(this.yaw)+(mz-z)*Math.cos(this.yaw); },
+  side(x,z)  { return (x-mx)*Math.cos(this.yaw)-(z-mz)*Math.sin(this.yaw); },
+  at(lx,lv) { return [this.x+lx*Math.cos(this.yaw)-lv*Math.sin(this.yaw), this.z-lx*Math.sin(this.yaw)-lv*Math.cos(this.yaw)]; },
 };
-// Wall-based maze: every cell is a room; a perfect maze (recursive backtracker)
-// decides which walls stay, braided with a few loops. Seeded, so every visitor
-// gets the same mine. Two 2x2 grottos and a cross-shaped cavern at the far end.
-(function buildMaze() {
-  const { nu, nv } = mine, N = nu * nv, hWalls = new Uint8Array(N), vWalls = new Uint8Array(N), chamber = new Uint8Array(N);
-  hWalls.fill(1); vWalls.fill(1);
-  const idx = (i, j) => j * nu + i, rngM = rng(20250607);
-  const visited = new Uint8Array(N), start = (nu - 1) / 2;
-  visited[idx(start, 0)] = 1;
-  const stack = [[start, 0]];
-  while (stack.length) {
-    const [i, j] = stack[stack.length - 1], nb = [];
-    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const a = i + di, b = j + dj;
-      if (a < 0 || b < 0 || a >= nu || b >= nv || visited[idx(a, b)]) continue;
-      nb.push([a, b, di, dj]);
+// Vein seeding runs after mine.y is known (in levelMineYard)
+let veinsSeeded = false;
+function seedVeins() {
+  if (veinsSeeded) return;
+  veinsSeeded = true;
+  const rngV = rng(20250714);
+  mine.goldVeins = [];
+  mine.coalVeins = [];
+  for (let li=0; li<mine.levels.length; li++) {
+    const L = mine.levels[li], fl = mine.levelFloor(L);
+    for (let v=-105; v<=105; v+=15) {
+      if (rngV() < .6) mine.goldVeins.push({ u: -mine.driftW-.5, v, w: fl+1+rngV()*3, size: .8+rngV()*.7, ore: 'gold' });
+      if (rngV() < .6) mine.coalVeins.push({ u:  mine.driftW+.5, v, w: fl+1+rngV()*3, size: .8+rngV()*.7, ore: 'coal' });
+      if (rngV() < .6) mine.goldVeins.push({ u:  mine.driftW+.5, v, w: fl+1+rngV()*3, size: .8+rngV()*.7, ore: 'gold' });
+      if (rngV() < .6) mine.coalVeins.push({ u: -mine.driftW-.5, v, w: fl+1+rngV()*3, size: .8+rngV()*.7, ore: 'coal' });
     }
-    if (!nb.length) { stack.pop(); continue; }
-    const [a, b, di, dj] = nb[rngM() * nb.length | 0];
-    if (di === 1) hWalls[idx(i, j)] = 0; else if (di === -1) hWalls[idx(a, b)] = 0;
-    else if (dj === 1) vWalls[idx(i, j)] = 0; else vWalls[idx(a, b)] = 0;
-    visited[idx(a, b)] = 1; stack.push([a, b]);
-  }
-  // Braid: knock through some of the remaining walls to make loops.
-  for (let j = 0; j < nv; j++) for (let i = 0; i < nu - 1; i++) if (hWalls[idx(i, j)] && rngM() < .07) hWalls[idx(i, j)] = 0;
-  for (let j = 0; j < nv - 1; j++) for (let i = 0; i < nu; i++) if (vWalls[idx(i, j)] && rngM() < .07) vWalls[idx(i, j)] = 0;
-  const carve = (cells, c) => {
-    for (const [i, j] of cells) chamber[idx(i, j)] = c;
-    // knock out the inner walls of each room
-    for (let a = 0; a < cells.length; a++) for (let b = a + 1; b < cells.length; b++) {
-      const [i0, j0] = cells[a], [i1, j1] = cells[b];
-      if (j0 === j1 && i1 === i0 + 1) hWalls[idx(i0, j0)] = 0;
-      else if (i0 === i1 && j1 === j0 + 1) vWalls[idx(i0, j0)] = 0;
+    for (const V of [30,60,90,-30,-60,-90]) {
+      for (let u=-45; u<=45; u+=12) {
+        if (rngV() < .5) mine.goldVeins.push({ u, v: V-mine.xcutW-.5, w: fl+1+rngV()*3, size: .6+rngV()*.5, ore: 'gold' });
+        if (rngV() < .5) mine.coalVeins.push({ u, v: V+mine.xcutW+.5, w: fl+1+rngV()*3, size: .6+rngV()*.5, ore: 'coal' });
+      }
     }
-  };
-  carve([[2, 9], [3, 9], [2, 10], [3, 10]], 1);                    // west crystal grotto
-  carve([[5, 15], [6, 15], [5, 16], [6, 16]], 1);                  // east ore grotto
-  carve([[3, nv - 2], [4, nv - 2], [5, nv - 2], [3, nv - 1], [4, nv - 1], [5, nv - 1]], 2); // crystal cavern
-  mine.hWalls = hWalls; mine.vWalls = vWalls; mine.chamber = chamber;
-  // Degree of each cell: how many passages lead out of it.
-  const deg = (i, j) => {
-    let n = 0;
-    if (i > 0 && !hWalls[idx(i - 1, j)]) n++;
-    if (i < nu - 1 && !hWalls[idx(i, j)]) n++;
-    if (j > 0 && !vWalls[idx(i, j - 1)]) n++;
-    if (j < nv - 1 && !vWalls[idx(i, j)]) n++;
-    if (j === 0 && i === start) n++;   // the mine entrance feeds the maze
-    return n;
-  };
-  mine.cells = []; mine.deadEnds = [];
-  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
-    mine.cells.push({ i, j, u: mine.cellCenter(i), v: mine.v0 + (j + .5) * mine.cell, chamber: chamber[idx(i, j)] });
-    if (deg(i, j) === 1 && j > 1 && !chamber[idx(i, j)]) mine.deadEnds.push({ i, j, u: mine.cellCenter(i), v: mine.v0 + (j + .5) * mine.cell });
+    for (const V of [30,60,90,-30,-60,-90]) for (const S of [-1,1]) {
+      const uc = S*(50+mine.chamberR);
+      for (let k=0; k<4; k++) {
+        const u = uc + S*(rngV()-0.5)*10, v = V + (rngV()-0.5)*10;
+        if (rngV() < .7) mine.goldVeins.push({ u, v, w: fl+1+rngV()*5, size: 1+rngV()*.8, ore: 'gold' });
+        if (rngV() < .7) mine.coalVeins.push({ u, v, w: fl+1+rngV()*5, size: 1+rngV()*.8, ore: 'coal' });
+      }
+    }
   }
-})();
+  mine.allVeins = [...mine.goldVeins, ...mine.coalVeins];
+}
 export function mineFloor(x,z,y) {
   const d=mine.depth(x,z);
-  if (d<0 || d>mine.end) return null;
-  const u=mine.side(x,z), floor=mine.floor(d);
-  if (y>=floor+6.5) return null;
-  if (d<mine.v0) return Math.abs(u)<3.6 ? floor : null;
-  const c=mine.cellAt(u,d);
-  return c ? floor : null;
+  if (d < -10 || d > 130) return null;
+  const u=mine.side(x,z);
+  const { w } = mine.toLocal(x,z,y);
+  const fl = mine.floorAt(u, d, w);
+  if (fl === null) return null;
+  const inShaft = u*u+d*d < mine.shaftR*mine.shaftR;
+  const maxH = inShaft ? 6 : 5.5;
+  if (y >= fl + maxH) return null;
+  return fl;
 }
 function levelMineYard() {
   mine.y=heightAt(mx,mz);
+  seedVeins();
   for (let z=Math.floor((mz-12)/CELL)*CELL;z<mz+28;z+=CELL) for (let x=Math.floor((mx-28)/CELL)*CELL;x<mx+28;x+=CELL) {
     const d=mine.depth(x,z), side=Math.abs(mine.side(x,z)), k=cell(x,z);
     const blend=Math.max(smooth(14,22,side),smooth(16,24,-d),smooth(3,10,d));
@@ -365,7 +388,7 @@ float landY(vec2 p){ vec2 f=(p-ORG)/${CELL}.0; if(f.x<0.||f.y<0.||f.x>=GRID.x-1.
  return f.x+f.y<=1. ? a+(b-a)*f.x+(c-a)*f.y : d+(c-d)*(1.-f.x)+(b-d)*(1.-f.y);}
 float h21(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z);}
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f*=f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
-float fbm(vec2 p){ return vn(p)*.55+vn(p*2.1+7.)*.3+vn(p*4.3+3.)*.15;}
+float fbm(vec2 p){ return vn(p)*.55+vn(p*2.1+7.)*.3+vn(p*4.3+3.)*.15; }
 // broad colour changes of the meadows, used by the ground and by the grass that grows on it
 vec3 meadow(vec2 p){ float a=fbm(p*.0045), b=fbm(p*.021+20.), c=fbm(p*.06+7.); vec3 g=mix(vec3(.66,.92,.60),vec3(.90,1.08,.66),smoothstep(.30,.70,c)); g=mix(g,vec3(1.28,1.16,.86),smoothstep(.34,.64,a)*.85); return mix(g,vec3(1.95,1.55,1.05),smoothstep(.56,.80,b)*.55); }
 float tall(vec2 p){ return smoothstep(.36,.68,fbm(p*.013+31.)); }
