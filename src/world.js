@@ -138,7 +138,7 @@ export const isFree = (x, z, r = 0) => !near(x, z, r);
 
 // ---- roads painted at 1.5 m per pixel
 export const piers = [];                                    // walks over water: [land x, z, end x, z]
-export const wishes = [], stones = [];                       // trees [kind, x, z, size] and wall pieces [x, z, turn] that buildings ask for
+export const wishes = []; // trees requested by buildings
 export const groves = [];                                   // orchards: { x, z, a, b half sizes, r turn, k tree }
 export const plazas = [];                                   // [x, z, radius]
 export const rounds = [], ROUND = { mid: 11, half: 3.6 };     // roundabouts [x, z]; the ring road's middle and half width

@@ -7,3 +7,4 @@ Big centre: square radius 40 (SQUARE_R), ring of shops, ring street, south and w
 East and west now each have 24 terraced homes, 4 shops and a walking square. Browser checks found 198 homes and residents, zero blocked starts or cycling in pedestrian zones. All nine parking bays tested for forward movement.
 Detached the cottages in all villages. Neighbouring lots share one fence and aligned corners. Checked all three village views, 198 homes, 198 residents and clear vehicle starts.
 Joined adjoining back gardens and side gardens across rows. Checked X -61 Z 42, 198 homes and residents, zero blocked vehicle starts and forward exits from nine parking bays.
+Removed countryside stone field walls, collision boxes and placement reservations. Browser check passed with all 198 homes and clear vehicle starts.

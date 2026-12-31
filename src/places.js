@@ -337,7 +337,7 @@ export function buildPlaces(U, scene) {
     return made;
   };
 
-  // ---------------------------------------------------------- fields around the villages: stone walls, hedges, orchards, hay
+  // ---------------------------------------------------------- fields around the villages: hedges, orchards, hay
   const country = () => {
     const k = new Kit(), nv = new THREE.Vector3(), P = w.plotPoint;
     const can = (x, z, r) => {
@@ -352,15 +352,14 @@ export function buildPlaces(U, scene) {
       // Each plot owns two edges. Leave an entrance and room at corners.
       for (const [di, dj, length] of [[1, 0, w.plotWidth], [0, 1, w.plotDepth]]) {
         const t = R(), gap = .2 + R() * .6;
-        if (t > .42) continue;
-        const wall = t < .21, n = Math.round(length / (wall ? 2.3 : 1.9));
+        if (t < .21 || t > .42) continue;
+        const n = Math.round(length / 1.9);
         for (let m = 1; m < n - 1; m++) {
           const f = (m + .5) / n;
           if (Math.abs(f - gap) * length < 3) continue;
           const [a, b] = P(i + di * f, j + dj * f);
           if (!can(a, b, 2)) continue;
-          if (wall) w.stones.push([a, b, -w.plotAngle - dj * PI / 2]);
-          else w.wishes.push([R() < .8 ? 'bush' : 'bush2', a, b, .75 + R() * .5]);
+          w.wishes.push([R() < .8 ? 'bush' : 'bush2', a, b, .75 + R() * .5]);
         }
       }
       if (!can(x, z, 14) || Math.hypot(x - SQUARE[0], z - SQUARE[1]) < 60) continue;
@@ -627,13 +626,6 @@ export function buildPlaces(U, scene) {
       const ry = Math.atan2(-ux, -uz), rx = a[0] - ux * 8.4, rz = a[1] - uz * 8.4, y0 = Y(a[0] - ux * 13.4, a[1] - uz * 13.4); for (let i = 0; i < 24; i++) { const t = (i + .5) / 24, d = 3.4 + t * 10; k.box(WOOD[i % 3], a[0] - ux * d, w.lerp(ya, y0, t) - .1, a[1] - uz * d, 1.6, .1, .38, { r: [0, ry, 0] }); } w.addDeck(rx, rz, .85, 5.1, ry, ya, y0); spot('hike', rx - ux * 7, rz - uz * 7, 0); }
     out(k); }
   country();
-  // Later barns and hay bales can displace earlier wall segments.
-  const walls = w.stones.filter(([x, z]) => w.isFree(x, z, 1.4));
-  w.stones.length = 0;
-  for (const stone of walls) {
-    w.stones.push(stone);
-    w.reserve(stone[0], stone[1], 1.4, 0);
-  }
   // Roadside shelters face the carriageway. Only use level, unoccupied verges.
   {
     const k = new Kit(), stops = [];
