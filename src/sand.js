@@ -6,122 +6,10 @@ import { Kit, mesh, box, cyl, ball, slab, ring, cone, lathe, orb } from './kit.j
 const { clamp, lerp } = W, PI = Math.PI;
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
-// ---- one shared sand rule ---------------------------------------------------
-// The land shader (src/land.js) paints a sand layer where the blurred beach /
-// desert map weights are strong, plus a low-shore blend where neither is strong.
-// Both places use the same weights (same blur as the baked map), the same
-// shore curve and the same coefficients. The shader's last factor, the baked
-// ambient-occlusion term (it only darkens the tint but the ground still looks
-// like sand) is not mirrored here; marks need the geometric mask only.
-// Marks are laid only on beach, desert, or the low shore right by the sea.
-// Village, forest, mountain and farm ground never takes marks; a road or
-// paved stone only wins where it would look like a road / paved stone.
-const sstep = (a, b, v) => { v = clamp((v - a) / (b - a)); return v * v * (3 - 2 * v); };
-const frac = x => x - Math.floor(x);
-function h21(px, py) {
-  const qx = frac(px * .1031), qy = frac(py * .1031), qz = qx;
-  const d = qx * (qy + 33.33) + qy * (qz + 33.33) + qz * (qx + 33.33);
-  return frac((qx + d + qy + d) * (qz + d));
-}
-function vn(x, y) {
-  const ix = Math.floor(x), iy = Math.floor(y);
-  let fx = x - ix, fy = y - iy;
-  fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
-  const a = h21(ix, iy), b = h21(ix + 1, iy), c = h21(ix, iy + 1), d = h21(ix + 1, iy + 1);
-  return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
-}
-// separable box blur with the same clamped sliding window the map bake uses
-function blurGrid(ch, r) {
-  const { NX, NZ } = W, n = ch.length, tmp = new Float32Array(n), out = new Float32Array(ch);
-  for (const [st, cnt, step, len] of [[1, NZ, NX, NX], [NX, NX, 1, NZ]]) {
-    for (let q = 0; q < cnt; q++) {
-      const o = q * step; let s = 0;
-      for (let i = -r; i <= r; i++) s += out[o + W.clamp(i, 0, len - 1) * st];
-      for (let i = 0; i < len; i++) { tmp[o + i * st] = s / (2 * r + 1); s += out[o + Math.min(len - 1, i + r + 1) * st] - out[o + Math.max(0, i - r) * st]; }
-    }
-    out.set(tmp);
-  }
-  return out;
-}
-// blurred beach / desert weights, squared and normalised exactly like the map
-// bake (pow 2, renorm across all six materials), so the numbers match the shader
-let sandGrids = null;
-function buildSandGrids() {
-  if (sandGrids) return sandGrids;
-  const { NX, NZ, CELL, X0, Z0 } = W, n = NX * NZ;
-  const mats = new Uint8Array(n);
-  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) mats[j * NX + i] = W.matAt(X0 + i * CELL, Z0 + j * CELL);
-  const pick = (pred, r) => { const c = new Float32Array(n); for (let k = 0; k < n; k++) c[k] = pred(mats[k]) ? 1 : 0; return blurGrid(c, r); };
-  const v = pick(m => m === W.VILLAGE, 2), f = pick(m => m === W.FOREST, 2), d = pick(m => m === W.DESERT, 2);
-  const mo = pick(m => m === W.MOUNTAIN, 2), fm = pick(m => m === W.FARM, 2), b = pick(m => m === W.BEACH, 1);
-  const beach = new Float32Array(n), desert = new Float32Array(n);
-  for (let k = 0; k < n; k++) {
-    const a0 = v[k] * v[k] + 1e-4, a1 = f[k] * f[k] + 1e-4, a2 = d[k] * d[k] + 1e-4, a3 = mo[k] * mo[k] + 1e-4, b0 = fm[k] * fm[k], b1 = b[k] * b[k];
-    const s = a0 + a1 + a2 + a3 + b0 + b1;
-    beach[k] = b1 / s; desert[k] = a2 / s;
-  }
-  sandGrids = { beach, desert };
-  return sandGrids;
-}
-// chamfer distance (in cells) to the nearest sea cell; sea = waterAt === 0
-let seaDist = null;
-function buildSeaDist() {
-  if (seaDist) return seaDist;
-  const { NX, NZ, CELL } = W, n = NX * NZ, INF = 1e9;
-  const d = new Float32Array(n);
-  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
-    const x = W.X0 + i * CELL, z = W.Z0 + j * CELL;
-    d[j * NX + i] = W.waterAt(x, z) === 0 ? 0 : INF;
-  }
-  const ort = 1, dia = 1.41421;
-  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {   // forward pass
-    const k = j * NX + i; let v = d[k];
-    if (i > 0) v = Math.min(v, d[k - 1] + ort);
-    if (j > 0) { v = Math.min(v, d[k - NX] + ort); if (i > 0) v = Math.min(v, d[k - NX - 1] + dia); if (i < NX - 1) v = Math.min(v, d[k - NX + 1] + dia); }
-    d[k] = v;
-  }
-  for (let j = NZ - 1; j >= 0; j--) for (let i = NX - 1; i >= 0; i--) {   // backward pass
-    const k = j * NX + i; let v = d[k];
-    if (i < NX - 1) v = Math.min(v, d[k + 1] + ort);
-    if (j < NZ - 1) { v = Math.min(v, d[k + NX] + ort); if (i < NX - 1) v = Math.min(v, d[k + NX + 1] + dia); if (i > 0) v = Math.min(v, d[k + NX - 1] + dia); }
-    d[k] = v;
-  }
-  seaDist = { grid: d, cell: CELL };
-  return seaDist;
-}
-const SEA_REACH_CELLS = 30;   // ~120 m from the sea still counts as shore right by the sea
-function seaDistance(x, z) {
-  const { NX, NZ, CELL, X0, Z0 } = W, sd = buildSeaDist();
-  const i = W.clamp(Math.round((x - X0) / CELL), 0, NX - 1), j = W.clamp(Math.round((z - Z0) / CELL), 0, NZ - 1);
-  return sd.grid[j * NX + i] * sd.cell;
-}
-// bilinear sample of a cell grid, same convention as the linear textures in the shaders
-function bilin(g, x, z) {
-  const { NX, NZ, CELL, X0, Z0 } = W;
-  const fx = (x - X0) / CELL - .5, fz = (z - Z0) / CELL - .5;
-  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
-  const at = (ii, jj) => g[W.clamp(jj, 0, NZ - 1) * NX + W.clamp(ii, 0, NX - 1)];
-  return at(i, j) * (1 - u) * (1 - v) + at(i + 1, j) * u * (1 - v) + at(i, j + 1) * (1 - u) * v + at(i + 1, j + 1) * u * v;
-}
-const SAND_MARK_MIN = .16;   // below this the sand tint is too faint to read as sand
-function sandWeight(x, z, y) {
-  const g = buildSandGrids();
-  const bw = bilin(g.beach, x, z), dw = bilin(g.desert, x, z);
-  const shore = 1 - sstep(.7, 2.8, y + vn(x * .13, z * .13) * 1.6);
-  return bw * 2.6 + dw * 1.6 + shore * Math.max(0, 1 - bw - dw);
-}
 export function isSand(x, z) {
   const m = W.matAt(x, z);
-  // village, forest, mountain and farm ground never takes marks
-  if (m === W.VILLAGE || m === W.FOREST || m === W.MOUNTAIN || m === W.FARM) return false;
-  const y = W.heightAt(x, z), water = W.waterAt(x, z);
-  if (y - water < .03) return false;
-  const shoreOk = m === W.BEACH || m === W.DESERT || (seaDistance(x, z) <= SEA_REACH_CELLS * W.CELL && y < 2.8 + vn(x * .13, z * .13) * 1.6);
-  if (!shoreOk) return false;
-  if (sandWeight(x, z, y) < SAND_MARK_MIN) return false;
-  // a road or paved stone that actually reads as one is not sand (faint shoulders still count)
-  if (W.roadAt(x, z) > 100 || W.paveAt(x, z) > 100) return false;
-  return true;
+  if (m !== W.BEACH && m !== W.DESERT) return false;
+  return W.heightAt(x, z) > -0.6;
 }
 
 const SANDC = ['#ead098', '#e2c284', '#f1dba8', '#d6b273', '#cfaa68'];
@@ -174,6 +62,19 @@ function makeFootTex() {
     for (let i = 0; i < 46; i++) { g.fillStyle = `rgba(40,28,14,${.04 + rnd() * .08})`; g.fillRect(rnd() * Wd, rnd() * H, 2, 2); }
   });
 }
+// Tread runs edge to edge, so a mark is as wide as the ribbon that carries it. It repeats lengthwise.
+function makeTireTex() {
+  const t = canvasTex(64, 64, (g, Wd, H) => {
+    g.clearRect(0, 0, Wd, H);
+    g.fillStyle = 'rgba(62,45,27,.42)'; g.fillRect(0, 0, Wd, H);
+    g.fillStyle = 'rgba(44,31,18,.34)'; g.fillRect(0, 0, 6, H); g.fillRect(Wd - 6, 0, 6, H);
+    g.strokeStyle = 'rgba(34,24,14,.42)'; g.lineWidth = 8;
+    for (let i = -1; i < 4; i++) { const y = (i + .5) * H / 2; g.beginPath(); g.moveTo(0, y - 9); g.lineTo(Wd * .5, y + 9); g.lineTo(Wd, y - 9); g.stroke(); }
+  });
+  t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+  return t;
+}
+
 // ---------------------------------------------------------------- castle builders
 function towerPiece(k, y0, r, h, c, crenels, flag, bands) {
   k.add(lathe([[r * 1.22, y0], [r * 1.08, y0 + h * .16], [r * .88, y0 + h * .78], [r * .94, y0 + h * .93], [r * 1.18, y0 + h], [r * 1.18, y0 + h + .1], [r * .74, y0 + h + .1], [r * .74, y0 + h * .72], [r * .74, y0 + h * .5], [0, y0 + h * .5]], 14), c, 0, 0, 0);
@@ -212,7 +113,6 @@ function wallPiece(k, len, h, y0, c, front) {
 
 export function makeSand(U, scene, places, opts = {}) {
   const group = new THREE.Group(); group.name = 'sand'; scene.add(group);
-  buildSandGrids(); buildSeaDist();                       // pay the mask cost once, during load
   const R = W.rng(9187), pick = a => a[R() * a.length | 0];
   const mat = sandMaterial(U);
   const castles = [];
@@ -366,67 +266,54 @@ export function makeSand(U, scene, places, opts = {}) {
 
   // Tyre marks: one ribbon per wheel, all in one mesh. Each wheel stretches its newest piece to the
   // spot it touches now, so the mark never trails behind. When all NT pieces are used, the oldest go.
-  const NT = opts.marks ?? 16000, PIECE = 1, TOUCH = .1, TIRE_W = .30;
-  // Six cross-section samples form one shallow pressed groove with soft raised shoulders.
-  // Each vertex carries its own normal (ground tilt plus the groove's cross slope) and a
-  // packed-centre / raised-shoulder colour, so the light reads the shape instead of a painted stripe.
-  const tirePos = new THREE.BufferAttribute(new Float32Array(NT * 36), 3).setUsage(THREE.DynamicDrawUsage);
-  const tireNor = new THREE.BufferAttribute(new Float32Array(NT * 36), 3).setUsage(THREE.DynamicDrawUsage);
-  const tireCol = new THREE.BufferAttribute(new Float32Array(NT * 36), 3).setUsage(THREE.StaticDrawUsage);
-  const tireGeo = new THREE.BufferGeometry(); tireGeo.setAttribute('position', tirePos); tireGeo.setAttribute('normal', tireNor); tireGeo.setAttribute('color', tireCol);
-  { const ix = new Uint32Array(NT * 30); for (let i = 0; i < NT; i++) { const a = []; for (let j = 0; j < 5; j++) a.push(j, j + 1, j + 7, j, j + 7, j + 6); ix.set(a.map(k => i * 12 + k), i * 30); } tireGeo.setIndex(new THREE.BufferAttribute(ix, 1)); tireGeo.setDrawRange(0, 0); }
-  const tireMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .97, metalness: 0, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  const tires = new THREE.Mesh(tireGeo, tireMat); tires.frustumCulled = false; tires.renderOrder = 2; tires.receiveShadow = true; group.add(tires);
+  const NT = opts.marks ?? 16000, PIECE = 1, TREAD = .45, TOUCH = .1;
+  const tirePos = new THREE.BufferAttribute(new Float32Array(NT * 12), 3).setUsage(THREE.DynamicDrawUsage);
+  const tireUv = new THREE.BufferAttribute(new Float32Array(NT * 8), 2).setUsage(THREE.DynamicDrawUsage);
+  const tireGeo = new THREE.BufferGeometry(); tireGeo.setAttribute('position', tirePos); tireGeo.setAttribute('uv', tireUv);
+  { const ix = new Uint32Array(NT * 6); for (let i = 0; i < NT; i++) ix.set([0, 1, 2, 2, 1, 3].map(k => i * 4 + k), i * 6); tireGeo.setIndex(new THREE.BufferAttribute(ix, 1)); tireGeo.setDrawRange(0, 0); }
+  const tireMat = decalMat(makeTireTex()); tireMat.side = THREE.DoubleSide;
+  const tires = new THREE.Mesh(tireGeo, tireMat); tires.frustumCulled = false; tires.renderOrder = 2; group.add(tires);
   let tireN = 0;                                              // pieces laid so far, ever
-  const markY = (x, z) => W.heightAt(x, z);
-  const profile = [-TIRE_W / 2, -TIRE_W * .36, -TIRE_W * .18, TIRE_W * .18, TIRE_W * .36, TIRE_W / 2];
-  const relief = [.002, .016, .006, .006, .016, .002];
-  const slope = [.34, .045, -.05, .05, -.045, -.34];           // dr/ds at each sample, for the lighting
-  const profCol = [[.78, .70, .55], [.86, .78, .61], [.56, .46, .33], [.56, .46, .33], [.86, .78, .61], [.78, .70, .55]];
-  { const c = new THREE.Color(); for (let i = 0; i < NT; i++) for (let e = 0; e < 2; e++) for (let j = 0; j < 6; j++) { c.setRGB(profCol[j][0], profCol[j][1], profCol[j][2], THREE.SRGBColorSpace); tireCol.setXYZ(i * 12 + e * 6 + j, c.r, c.g, c.b); } tireCol.needsUpdate = true; }
-  const gN = new THREE.Vector3();
-  function edge(piece, end, x, z, ux, uz) {
-    const base = (piece % NT) * 12 + end * 6;
-    for (let j = 0; j < 6; j++) {
-      const px = x + uz * profile[j], pz = z - ux * profile[j], i = base + j;
-      tirePos.setXYZ(i, px, markY(px, pz) + relief[j], pz);
-      W.normalAt(px, pz, gN, 1.2);
-      const tilt = slope[j];
-      tireNor.setXYZ(i, gN.x - uz * tilt, gN.y, gN.z + ux * tilt);
-      const nl = Math.hypot(tireNor.getX(i), tireNor.getY(i), tireNor.getZ(i)) || 1;
-      tireNor.setXYZ(i, tireNor.getX(i) / nl, tireNor.getY(i) / nl, tireNor.getZ(i) / nl);
-    }
+  const markY = (x, z) => W.heightAt(x, z) + .035;
+  function edge(piece, end, e, v) {
+    const i = piece % NT * 4 + end * 2;
+    tirePos.setXYZ(i, e[0], e[1], e[2]); tirePos.setXYZ(i + 1, e[3], e[4], e[5]);
+    tireUv.setXY(i, 0, v); tireUv.setXY(i + 1, 1, v);
   }
-  function layTo(m, x, z) {
+  // both edges of the mark at a point, square to the way the wheel is moving
+  const across = (x, z, ux, uz, half) => [x + uz * half, markY(x + uz * half, z - ux * half), z - ux * half, x - uz * half, markY(x - uz * half, z + ux * half), z + ux * half];
+  function layTo(m, x, z, width) {
     const dx = x - m.x, dz = z - m.z, d = Math.hypot(dx, dz);
     if (d < .01) return;
-    const ux = dx / d, uz = dz / d;
+    const ux = dx / d, uz = dz / d, half = width / 2;
     if (m.piece >= 0 && tireN - m.piece > NT - 8) m.piece = -1;             // parked so long that the piece was reused
     // carry on with the piece while it is short and straight, else start the next one where it ended
     if (m.piece < 0 || m.len + d > PIECE || m.ux * ux + m.uz * uz < .9995) {
-      m.len = 0; m.piece = tireN++;
-      edge(m.piece, 0, m.x, m.z, ux, uz);
-      tireGeo.setDrawRange(0, Math.min(tireN, NT) * 30);
+      const from = m.piece >= 0 && m.ux * ux + m.uz * uz > .5 ? m.edge : across(m.x, m.z, ux, uz, half);
+      m.v = m.piece >= 0 ? (m.v + m.len / TREAD) % 1 : 0; m.len = 0; m.piece = tireN++;
+      edge(m.piece, 0, from, m.v);
+      tireGeo.setDrawRange(0, Math.min(tireN, NT) * 6);
     }
     m.ux = ux; m.uz = uz; m.len += d; m.x = x; m.z = z;
-    edge(m.piece, 1, x, z, ux, uz);
+    m.edge = across(x, z, ux, uz, half);
+    edge(m.piece, 1, m.edge, m.v + m.len / TREAD);
     const at = m.piece % NT;
-    tirePos.addUpdateRange(at * 36, 36); tireNor.addUpdateRange(at * 36, 36); tirePos.needsUpdate = tireNor.needsUpdate = true;
+    tirePos.addUpdateRange(at * 12, 12); tireUv.addUpdateRange(at * 8, 8); tirePos.needsUpdate = tireUv.needsUpdate = true;
   }
   const hub = new THREE.Vector3();
   // Returns how many wheels are on the sand.
   function trackWheels(v, st) {
     const at = v.tire.at; let down = 0;
-    st.marks ??= at.map(() => ({ on: false, piece: -1, x: 0, z: 0, ux: 0, uz: 0, len: 0 }));
+    st.marks ??= at.map(() => ({ on: false, piece: -1, x: 0, z: 0, ux: 0, uz: 0, len: 0, v: 0, edge: null }));
     for (let i = 0; i < at.length; i++) {
       const m = st.marks[i]; hub.set(at[i][0], 0, at[i][1]).applyQuaternion(v.g.quaternion).add(v.g.position);
       const { x, y, z } = hub, h = W.heightAt(x, z);
-      const on = y - h < TOUCH && isSand(x, z) && W.waterAt(x, z) < h - .03;
+      const on = y - h < TOUCH && isSand(x, z) && W.waterAt(x, z) < h - .03 && !W.roadAt(x, z) && !W.paveAt(x, z);
       if (!on) { m.on = false; continue; }
       down++;
       if (!m.on) { m.on = true; m.piece = -1; m.x = x; m.z = z; continue; }
       const n = Math.ceil(Math.hypot(x - m.x, z - m.z) / PIECE), x0 = m.x, z0 = m.z;
-      for (let j = 1; j <= n; j++) layTo(m, lerp(x0, x, j / n), lerp(z0, z, j / n));
+      for (let j = 1; j <= n; j++) layTo(m, lerp(x0, x, j / n), lerp(z0, z, j / n), v.tire.w);
     }
     return down;
   }
@@ -631,18 +518,14 @@ export function makeSand(U, scene, places, opts = {}) {
           v.g.quaternion ? fwdV.set(0, 0, 1).applyQuaternion(v.g.quaternion) : fwdV.set(ux, 0, uz);
           fwdV.y = 0; if (fwdV.lengthSq() < 1e-4) fwdV.set(ux, 0, uz); fwdV.normalize();
           rightV.set(fwdV.z, 0, -fwdV.x);
-          // how sideways the car is sliding: sand sprays hardest while drifting
-          const slip = Math.min(1, Math.abs(rightV.x * ux + rightV.z * uz));
-          const drift = slip > .28 ? (slip - .28) * 1.6 : 0;
-          st.spray = (st.spray || 0) + speed * safeDt * (bike ? .9 : .42) * (1 + drift * 2.4);
+          st.spray = (st.spray || 0) + speed * safeDt * (bike ? .9 : .42);
           while (st.spray >= 1) {
             st.spray -= 1;
-            const side = R() < .5 ? -1 : 1, driftOut = drift * (R() < .5 ? -1 : 1) * .9;
-            const hw = bike ? .05 : .8 + drift * .35, back = (bike ? .55 : 1.35) + R() * .3;
-            const gx = p.x - fwdV.x * back + (rightV.x * side + driftOut) * hw, gz = p.z - fwdV.z * back + (rightV.z * side + driftOut) * hw;
-            emitGrain(gx + (R() - .5) * (.15 + drift * .3), W.heightAt(gx, gz) + .08, gz + (R() - .5) * (.15 + drift * .3),
-              -fwdV.x * speed * (.12 + R() * .16) + (R() - .5) * (.9 + drift * 1.6), .7 + R() * (1.1 + speed * .03) + drift * .5, -fwdV.z * speed * (.12 + R() * .16) + (R() - .5) * (.9 + drift * 1.6),
-              .02 + R() * (.034 + drift * .02), .8 + R() * (1.1 + drift * .5));
+            const side = R() < .5 ? -1 : 1, hw = bike ? .05 : .8, back = (bike ? .55 : 1.35) + R() * .3;
+            const gx = p.x - fwdV.x * back + rightV.x * side * hw, gz = p.z - fwdV.z * back + rightV.z * side * hw;
+            emitGrain(gx + (R() - .5) * .15, W.heightAt(gx, gz) + .08, gz + (R() - .5) * .15,
+              -fwdV.x * speed * (.12 + R() * .16) + (R() - .5) * .9, .7 + R() * (1.1 + speed * .03), -fwdV.z * speed * (.12 + R() * .16) + (R() - .5) * .9,
+              .02 + R() * .034, .8 + R() * 1.1);
           }
         } else st.spray = 0;
         st.x = p.x; st.z = p.z;
