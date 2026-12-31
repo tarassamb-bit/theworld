@@ -62,19 +62,17 @@ function makeFootTex() {
     for (let i = 0; i < 46; i++) { g.fillStyle = `rgba(40,28,14,${.04 + rnd() * .08})`; g.fillRect(rnd() * Wd, rnd() * H, 2, 2); }
   });
 }
+// Tread runs edge to edge, so a mark is as wide as the ribbon that carries it. It repeats lengthwise.
 function makeTireTex() {
-  return canvasTex(64, 64, (g, Wd, H) => {
+  const t = canvasTex(64, 64, (g, Wd, H) => {
     g.clearRect(0, 0, Wd, H);
-    const grad = g.createLinearGradient(0, 0, Wd, 0);
-    grad.addColorStop(0, 'rgba(62,46,28,0)'); grad.addColorStop(.16, 'rgba(62,46,28,.5)'); grad.addColorStop(.5, 'rgba(52,38,22,.64)'); grad.addColorStop(.84, 'rgba(62,46,28,.5)'); grad.addColorStop(1, 'rgba(62,46,28,0)');
-    g.fillStyle = grad; g.fillRect(0, 0, Wd, H);
-    g.strokeStyle = 'rgba(34,24,14,.46)'; g.lineWidth = 5; g.lineCap = 'butt';
-    for (let i = -1; i < 6; i++) { const y = (i + .5) * H / 5; g.beginPath(); g.moveTo(Wd * .16, y - 6); g.lineTo(Wd * .5, y + 5); g.lineTo(Wd * .84, y - 6); g.stroke(); }
-    g.strokeStyle = 'rgba(34,24,14,.3)'; g.lineWidth = 3; g.beginPath(); g.moveTo(Wd * .5, 0); g.lineTo(Wd * .5, H); g.stroke();
-    const vg = g.createLinearGradient(0, 0, 0, H);
-    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(.16, 'rgba(0,0,0,1)'); vg.addColorStop(.84, 'rgba(0,0,0,1)'); vg.addColorStop(1, 'rgba(0,0,0,0)');
-    g.globalCompositeOperation = 'destination-in'; g.fillStyle = vg; g.fillRect(0, 0, Wd, H);
+    g.fillStyle = 'rgba(62,45,27,.42)'; g.fillRect(0, 0, Wd, H);
+    g.fillStyle = 'rgba(44,31,18,.34)'; g.fillRect(0, 0, 6, H); g.fillRect(Wd - 6, 0, 6, H);
+    g.strokeStyle = 'rgba(34,24,14,.42)'; g.lineWidth = 8;
+    for (let i = -1; i < 4; i++) { const y = (i + .5) * H / 2; g.beginPath(); g.moveTo(0, y - 9); g.lineTo(Wd * .5, y + 9); g.lineTo(Wd, y - 9); g.stroke(); }
   });
+  t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+  return t;
 }
 
 // ---------------------------------------------------------------- castle builders
@@ -241,15 +239,13 @@ export function makeSand(U, scene, places, opts = {}) {
   }
 
   // ------------------------------------------------------------ footprints and tyre tracks
-  const NF = 720, NT = 4096;
-  const footTex = makeFootTex(), tireTex = makeTireTex();
+  const NF = 720;
+  const footTex = makeFootTex();
   const decalMat = map => new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
   const plane = new THREE.PlaneGeometry(1, 1); plane.rotateX(-PI / 2);
-  const footGeo = plane, tireGeo = plane.clone();
-  const footprints = new THREE.InstancedMesh(footGeo, decalMat(footTex), NF);
-  const tires = new THREE.InstancedMesh(tireGeo, decalMat(tireTex), NT);
-  for (const im of [footprints, tires]) { im.frustumCulled = false; im.renderOrder = 2; im.castShadow = false; im.receiveShadow = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); for (let i = 0; i < im.count; i++) im.setMatrixAt(i, hide); group.add(im); }
-  const footIdx = { i: -1, dirty: false }, tireIdx = { i: -1, dirty: false };
+  const footprints = new THREE.InstancedMesh(plane, decalMat(footTex), NF);
+  for (const im of [footprints]) { im.frustumCulled = false; im.renderOrder = 2; im.castShadow = false; im.receiveShadow = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); for (let i = 0; i < im.count; i++) im.setMatrixAt(i, hide); group.add(im); }
+  const footIdx = { i: -1, dirty: false };
   const pM = new THREE.Matrix4(), pQ = new THREE.Quaternion(), pPos = new THREE.Vector3(), pScl = new THREE.Vector3(), pFwd = new THREE.Vector3(), pRight = new THREE.Vector3(), pN = new THREE.Vector3();
 
   function stampDecal(inst, idx, x, z, dx, dz, width, length, yOff, sideOff = 0, lift = 0) {
@@ -266,6 +262,60 @@ export function makeSand(U, scene, places, opts = {}) {
     pM.makeBasis(pRight, pN, pFwd); pQ.setFromRotationMatrix(pM);
     pM.compose(pPos.set(px, py, pz), pQ, pScl.set(width, 1, length));
     idx.i = (idx.i + 1) % inst.count; inst.setMatrixAt(idx.i, pM); idx.dirty = true;
+  }
+
+  // Tyre marks: one ribbon per wheel, all in one mesh. Each wheel stretches its newest piece to the
+  // spot it touches now, so the mark never trails behind. When all NT pieces are used, the oldest go.
+  const NT = opts.marks ?? 16000, PIECE = 1, TREAD = .45, TOUCH = .1;
+  const tirePos = new THREE.BufferAttribute(new Float32Array(NT * 12), 3).setUsage(THREE.DynamicDrawUsage);
+  const tireUv = new THREE.BufferAttribute(new Float32Array(NT * 8), 2).setUsage(THREE.DynamicDrawUsage);
+  const tireGeo = new THREE.BufferGeometry(); tireGeo.setAttribute('position', tirePos); tireGeo.setAttribute('uv', tireUv);
+  { const ix = new Uint32Array(NT * 6); for (let i = 0; i < NT; i++) ix.set([0, 1, 2, 2, 1, 3].map(k => i * 4 + k), i * 6); tireGeo.setIndex(new THREE.BufferAttribute(ix, 1)); tireGeo.setDrawRange(0, 0); }
+  const tireMat = decalMat(makeTireTex()); tireMat.side = THREE.DoubleSide;
+  const tires = new THREE.Mesh(tireGeo, tireMat); tires.frustumCulled = false; tires.renderOrder = 2; group.add(tires);
+  let tireN = 0;                                              // pieces laid so far, ever
+  const markY = (x, z) => W.heightAt(x, z) + .035;
+  function edge(piece, end, e, v) {
+    const i = piece % NT * 4 + end * 2;
+    tirePos.setXYZ(i, e[0], e[1], e[2]); tirePos.setXYZ(i + 1, e[3], e[4], e[5]);
+    tireUv.setXY(i, 0, v); tireUv.setXY(i + 1, 1, v);
+  }
+  // both edges of the mark at a point, square to the way the wheel is moving
+  const across = (x, z, ux, uz, half) => [x + uz * half, markY(x + uz * half, z - ux * half), z - ux * half, x - uz * half, markY(x - uz * half, z + ux * half), z + ux * half];
+  function layTo(m, x, z, width) {
+    const dx = x - m.x, dz = z - m.z, d = Math.hypot(dx, dz);
+    if (d < .01) return;
+    const ux = dx / d, uz = dz / d, half = width / 2;
+    if (m.piece >= 0 && tireN - m.piece > NT - 8) m.piece = -1;             // parked so long that the piece was reused
+    // carry on with the piece while it is short and straight, else start the next one where it ended
+    if (m.piece < 0 || m.len + d > PIECE || m.ux * ux + m.uz * uz < .9995) {
+      const from = m.piece >= 0 && m.ux * ux + m.uz * uz > .5 ? m.edge : across(m.x, m.z, ux, uz, half);
+      m.v = m.piece >= 0 ? (m.v + m.len / TREAD) % 1 : 0; m.len = 0; m.piece = tireN++;
+      edge(m.piece, 0, from, m.v);
+      tireGeo.setDrawRange(0, Math.min(tireN, NT) * 6);
+    }
+    m.ux = ux; m.uz = uz; m.len += d; m.x = x; m.z = z;
+    m.edge = across(x, z, ux, uz, half);
+    edge(m.piece, 1, m.edge, m.v + m.len / TREAD);
+    const at = m.piece % NT;
+    tirePos.addUpdateRange(at * 12, 12); tireUv.addUpdateRange(at * 8, 8); tirePos.needsUpdate = tireUv.needsUpdate = true;
+  }
+  const hub = new THREE.Vector3();
+  // Returns how many wheels are on the sand.
+  function trackWheels(v, st) {
+    const at = v.tire.at; let down = 0;
+    st.marks ??= at.map(() => ({ on: false, piece: -1, x: 0, z: 0, ux: 0, uz: 0, len: 0, v: 0, edge: null }));
+    for (let i = 0; i < at.length; i++) {
+      const m = st.marks[i]; hub.set(at[i][0], 0, at[i][1]).applyQuaternion(v.g.quaternion).add(v.g.position);
+      const { x, y, z } = hub, h = W.heightAt(x, z);
+      const on = y - h < TOUCH && isSand(x, z) && W.waterAt(x, z) < h - .03 && !W.roadAt(x, z) && !W.paveAt(x, z);
+      if (!on) { m.on = false; continue; }
+      down++;
+      if (!m.on) { m.on = true; m.piece = -1; m.x = x; m.z = z; continue; }
+      const n = Math.ceil(Math.hypot(x - m.x, z - m.z) / PIECE), x0 = m.x, z0 = m.z;
+      for (let j = 1; j <= n; j++) layTo(m, lerp(x0, x, j / n), lerp(z0, z, j / n), v.tire.w);
+    }
+    return down;
   }
 
   const walks = new Map();
@@ -353,7 +403,7 @@ export function makeSand(U, scene, places, opts = {}) {
 
   // ------------------------------------------------------------ per-frame
   const nrmP = new THREE.Vector3(), qSpin = new THREE.Quaternion(), axis = new THREE.Vector3(), gTmp = new THREE.Vector3();
-  const api = { group, castles, update, onBreak: null, isSand };
+  const api = { group, tires, get marks() { return tireN; }, maxMarks: NT, castles, update, onBreak: null, isSand };
   let prevAir = 0;
   function update(dt, now, ctx = {}) {
     const me = ctx.me, life = ctx.life;
@@ -446,7 +496,7 @@ export function makeSand(U, scene, places, opts = {}) {
     const activeVehicles = [];
     if (ctx.vehicles) for (const v of ctx.vehicles) activeVehicles.push(v);
     if (life?.traffic) for (const t of life.traffic) if (t?.v) activeVehicles.push(t.v);
-    if (me?.ride) activeVehicles.push(me.ride);
+    if (me?.ride && !activeVehicles.includes(me.ride)) activeVehicles.push(me.ride);
     vSet.clear();
 
     if (safeDt > 0) {
@@ -455,38 +505,15 @@ export function makeSand(U, scene, places, opts = {}) {
         vSet.add(v);
         const p = v.g.position;
         let st = vStates.get(v);
-        if (!st) { st = { x: p.x, z: p.z, acc: 0 }; vStates.set(v, st); continue; }
+        if (!st) { st = { x: p.x, z: p.z }; vStates.set(v, st); continue; }
         const dx = p.x - st.x, dz = p.z - st.z, moved = Math.hypot(dx, dz);
-        if (moved > 6 || moved > 45 * safeDt + 1.5) { st.x = p.x; st.z = p.z; st.acc = 0; continue; }
-        if (moved < .002) { st.x = p.x; st.z = p.z; continue; }
+        if (moved > 160 * safeDt + 1.5) { st.x = p.x; st.z = p.z; st.marks = null; continue; }     // it was moved, not driven
+        if (moved < .002) continue;
         const speed = moved / safeDt, ux = dx / moved, uz = dz / moved, bike = v.type === 'bike';
         const onS = isSand(p.x, p.z) && p.y - W.heightAt(p.x, p.z) < 1.2;
         const nearCastle = castles.some(c => !c.broken && Math.hypot(p.x - c.x, p.z - c.z) < c.r * c.scale + 3.2);
         if ((onS || nearCastle) && speed > 1.7) vehicleHit(v, p.x, p.z, p.y, ux, uz, speed, bike);
-        const sandTravel = onS && W.heightAt(p.x, p.z) > W.waterAt(p.x, p.z) - .2;
-        if (isSand(p.x, p.z)) {
-          // Check if vehicle is airborne - if wheels are off the ground, don't stamp
-          const groundY = W.heightAt(p.x, p.z);
-          const airborne = p.y - groundY > 1.0;
-          if (!airborne) {
-            st.acc += moved;
-            const STEP = .52, LEN = .85;
-            while (st.acc >= STEP) {
-              st.acc -= STEP;
-              const t = clamp(1 - st.acc / moved, 0, 1), ix = st.x + dx * t, iz = st.z + dz * t;
-              if (!isSand(ix, iz)) continue;
-              const py = W.heightAt(ix, iz);
-              if (W.waterAt(ix, iz) > py - .03) continue;
-              rightV.set(uz, 0, -ux);
-              const lift = bike ? 1 : 2;
-              if (bike) stampDecal(tires, tireIdx, ix, iz, ux, uz, .16, LEN * .9, .045, 0, lift);
-              else {
-                stampDecal(tires, tireIdx, ix + rightV.x * 1.0, iz + rightV.z * 1.0, ux, uz, .28, LEN, .045, 0, lift);
-                stampDecal(tires, tireIdx, ix - rightV.x * 1.0, iz - rightV.z * 1.0, ux, uz, .28, LEN, .045, 0, lift + 1);
-              }
-            }
-          }
-        }
+        const sandTravel = trackWheels(v, st) > 0;
         if (sandTravel && speed > 2.2) {
           v.g.quaternion ? fwdV.set(0, 0, 1).applyQuaternion(v.g.quaternion) : fwdV.set(ux, 0, uz);
           fwdV.y = 0; if (fwdV.lengthSq() < 1e-4) fwdV.set(ux, 0, uz); fwdV.normalize();
@@ -534,7 +561,6 @@ export function makeSand(U, scene, places, opts = {}) {
     }
 
     if (footIdx.dirty) { footprints.instanceMatrix.needsUpdate = true; footIdx.dirty = false; }
-    if (tireIdx.dirty) { tires.instanceMatrix.needsUpdate = true; tireIdx.dirty = false; }
 
     // ---- grains
     let gDirty = false;

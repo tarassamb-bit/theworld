@@ -5,6 +5,16 @@ import { turn, settle, vehicleGround } from './life.js';
 import { isSand } from './sand.js';
 const { clamp, lerp } = w, V = () => new THREE.Vector3();
 const CART_GRAVITY = 16;
+// Car handling. Speeds are m/s; grip is how fast (1/s) the tyres kill sideways motion.
+const CAR = {
+  axle: 1.2,                 // wheels sit this far in front of and behind the centre
+  lock: .3,                  // turn per metre driven at full steering, so a 3.3 m turning circle
+  corner: 30,                // hardest cornering, m/s2
+  grip: 25, sandGrip: 15,    // rolling tyres hold the road
+  skid: 2.4, sandSkid: 1.5,  // locked tyres let go
+  skidSpeed: 8,              // no drifting below this speed
+  droop: .15                 // suspension travel: closer to the ground than this, the wheels still touch
+};
 const WORLD_RADIUS = 6400;
 const BARRIER_MARGIN = 200;
 const BARRIER_RADIUS = WORLD_RADIUS - BARRIER_MARGIN;
@@ -21,11 +31,11 @@ export function makePlayer(crowd, cam, vehicles, life) {
     if (cartAirborne) settle(v, o.x, o.z, v.yaw, o.y);
     v.exhaust?.forEach(plume => plume.visible = false);
     cartAirborne = false; cartVy = 0;
-    p.ride = null; p.mode = 'walk'; v.v = 0; v.slide = 0;
+    p.ride = null; p.mode = 'walk'; v.v = v.slide = v.drift = 0;
     for (const [a, b] of [[1.9, 0], [-1.9, 0], [0, -3], [0, 3], [3.4, 0], [-3.4, 0]]) { const x = o.x + k * a + s * b, z = o.z - s * a + k * b, g = w.groundAt(x, z, o.y + 2.2, 0), wa = w.waterAt(x, z); if (v.type !== 'boat' || g > wa - .6) { p.pos.set(x, Math.max(g, v.type === 'boat' ? wa : g), z); return; } }
     p.pos.copy(o); p.pos.x += k * 2; p.pos.z -= s * 2;
   }
-  p.use = () => { if (p.ride) return leave(); const n = p.near; if (!n) return; if (n.g) { p.ride = n; p.mode = 'ride'; n.v = n.st = 0; c.yaw = n.yaw; } else return n; };
+  p.use = () => { if (p.ride) return leave(); const n = p.near; if (!n) return; if (n.g) { p.ride = n; p.mode = 'ride'; n.v = n.st = n.slide = n.drift = 0; c.yaw = n.yaw; } else return n; };
   p.nearest = () => { if (p.ride) return p.near = null; let b = null, d = p.mode === 'fly' ? 6 : 3.4; for (const r of life.list) if (!r.hidden) { const q = Math.hypot(r.x - p.pos.x, r.z - p.pos.z) + Math.abs(r.y - p.pos.y) * .5 - .5; if (q < d) { d = q; b = r; } } for (const v of vehicles) { const q = Math.hypot(v.g.position.x - p.pos.x, v.g.position.z - p.pos.z) + Math.abs(v.g.position.y - p.pos.y) * .4 - (v.type === 'boat' ? 2.6 : v.type === 'car' ? .8 : 0); if (q < d) { d = q; b = v; } } return p.near = b; };
   function cartInput(v, dt, sandC, onGround) {
     const throttle = inp.jump ? 0 : inp.y;
@@ -39,7 +49,8 @@ export function makePlayer(crowd, cam, vehicles, life) {
       const top = v.fast ? (v.open ? 139 : 69) : inp.run ? 35.1 : 26;
       const braking = inp.jump || throttle * v.v < 0;
       if (braking) {
-        const brake = (v.fast ? 115 : 38) * (sandC ? .72 : 1);
+        // Tyres that are sliding sideways brake far less than tyres that roll.
+        const brake = lerp((v.fast ? 115 : 38) * (sandC ? .72 : 1), v.fast ? 20 : 9, v.drift);
         const left = Math.abs(v.v) - brake * dt;
         if (left > 0 || inp.jump) v.v = Math.sign(v.v) * Math.max(0, left);
         else v.v = throttle * (v.fast ? 40 : 17) * dt;
@@ -50,13 +61,31 @@ export function makePlayer(crowd, cam, vehicles, life) {
         v.v = Math.sign(v.v) * Math.max(0, Math.abs(v.v) * Math.exp(-(sandC ? .42 : .9) * dt) - (sandC ? .7 : 2) * dt);
       }
     }
-    // Sharper steering: higher response, especially when counter-steering
-    const response = inp.x * v.st > 0 ? 35 : 55;
-    v.st = lerp(v.st || 0, inp.x, 1 - Math.exp(-response * dt));
-    const speed = Math.abs(v.v);
-    const rate = Math.min(speed * .65, 3.8 / (1 + speed * .02));
-    v.yr = -v.st * Math.sign(v.v) * rate * (onGround ? 1 : .15);
-    v.yaw += v.yr * dt;
+    const speed = Math.abs(v.v), hard = inp.jump || throttle * v.v < 0 && Math.abs(throttle) > .5;
+    v.st = lerp(v.st || 0, inp.x, 1 - Math.exp(-(inp.x * v.st > 0 ? 14 : 20) * dt));
+    // The tail only steps out when braking hard in a turn. Let go of the brake and it grips again.
+    if (onGround) {
+      const skidding = hard && speed > CAR.skidSpeed && (Math.abs(v.st) > .35 || v.drift > .5);
+      v.drift = clamp(v.drift + (skidding ? 8 : sandC ? -2 : -3) * dt);
+    }
+    // Low speed: the front wheels set the turning circle. High speed: tyre grip limits it.
+    const lock = speed * CAR.lock, hold = (CAR.corner + (v.fast ? speed * .5 : 0)) / Math.max(speed, 1);
+    let rate = lock / Math.hypot(1, lock / hold) * (1 + v.drift * .5);
+    const dir = -Math.sign(v.st) * Math.sign(v.v);
+    // Past about 30 degrees of slip, turning in further would spin the car round.
+    const slip = Math.atan2(-v.slide * dir, Math.max(speed, .1));
+    if (v.drift > 0) rate *= 1 - w.smooth(.45, .85, slip);
+    v.yr = onGround ? dir * Math.abs(v.st) * rate : 0;
+    // Turning the car does not turn its momentum: the tyres have to do that.
+    const a = v.yr * dt, ca = Math.cos(a), sa = Math.sin(a), f = v.v, l = v.slide;
+    v.yaw += a;
+    v.v = f * ca + l * sa;
+    v.slide = l * ca - f * sa;
+    if (onGround) {
+      const grip = lerp(sandC ? CAR.sandGrip : CAR.grip, sandC ? CAR.sandSkid : CAR.skid, v.drift);
+      const track = v.yr * CAR.axle * (1 - v.drift);       // the rear wheels follow, the nose swings
+      v.slide = track + (v.slide - track) * Math.exp(-grip * dt);
+    }
   }
   function driveCart(v, dt, t) {
     if (dt <= 0) return;
@@ -64,17 +93,11 @@ export function makePlayer(crowd, cam, vehicles, life) {
     dt /= steps;
     for (let i = 0; i < steps; i++) {
       const sandC = isSand(o.x, o.z) && o.y - w.heightAt(o.x, o.z) < 1.2;
-      const onGround = !cartAirborne;
+      const onGround = !cartAirborne || v.gap < CAR.droop;
+      const gravity = onGround ? CART_GRAVITY * 2.5 : CART_GRAVITY;      // springs push the wheels back down
       cartInput(v, dt, sandC, onGround);
-      const speed = v.v, dy = (cartVy - CART_GRAVITY * dt / 2) * dt, predictedY = o.y + dy;
+      const speed = v.v, dy = (cartVy - gravity * dt / 2) * dt, predictedY = o.y + dy;
       const rx = Math.cos(v.yaw), rz = -Math.sin(v.yaw);
-      const slideAccel = -(v.yr || 0) * speed;
-      const slideGrip = sandC ? 5.5 : 2.8;
-      const slideDecay = sandC ? (inp.jump ? .75 : 1.45) : (inp.jump ? 3.5 : 6);
-      const slideLim = (sandC ? .82 : .45) * Math.abs(speed);
-      v.slide = (v.slide || 0) + (slideAccel * slideGrip + (inp.jump && onGround ? v.st * speed * (sandC ? 2.2 : 1.1) : 0)) * dt;
-      v.slide *= Math.exp(-slideDecay * dt);
-      v.slide = clamp(v.slide, -slideLim, slideLim);
       const n = { x: o.x + Math.sin(v.yaw) * speed * dt + rx * v.slide * dt, y: (cartAirborne ? predictedY : o.y) + .1, z: o.z + Math.cos(v.yaw) * speed * dt + rz * v.slide * dt };
       const hit = w.collide(n, v.r, 1.6);
       if (hit) { v.v *= 1 - dt * 5; v.slide *= 1 - dt * 5; }
@@ -92,7 +115,7 @@ export function makePlayer(crowd, cam, vehicles, life) {
       const wasInWater = v.submerged;
       v.submerged = inWater;
 
-      if (inWater && !wasInWater) { v.v *= .3; v.slide = 0; }
+      if (inWater && !wasInWater) { v.v *= .3; v.slide = v.drift = 0; }
 
       if (inWater) {
         const waterLevel = w.waterAt(n.x, n.z);
@@ -149,8 +172,9 @@ export function makePlayer(crowd, cam, vehicles, life) {
         const { height, rise } = vehicleGround(v, n.x, n.z, v.yaw, sampleY, step, center, groundRotation);
         if (predictedY > height + (cartAirborne ? 0 : .35 * dt) && (cartAirborne || (!hit && !blocked))) {
           cartAirborne = true;
-          cartVy -= CART_GRAVITY * dt;
+          cartVy -= gravity * dt;
           o.set(n.x, predictedY, n.z);
+          v.gap = predictedY - height;
           const pitch = clamp(Math.atan2(cartVy * Math.sign(v.v), Math.max(1, Math.abs(v.v))), -.45, .45);
           airRotation.setFromEuler(airAngles.set(-pitch, v.yaw, 0));
           airRotation.slerp(groundRotation, 1 - clamp((o.y - height) / .65));
@@ -158,7 +182,7 @@ export function makePlayer(crowd, cam, vehicles, life) {
         } else {
           const grade = rise / (2 * v.len), limit = Math.abs(speed) * .8;
           cartVy = hit || blocked ? 0 : clamp(cartAirborne ? speed * grade : (height - o.y) / dt, -limit, limit);
-          cartAirborne = false;
+          cartAirborne = false; v.gap = 0;
           o.set(n.x, height, n.z);
           v.g.quaternion.copy(groundRotation);
           if (!inp.jump) v.v -= grade * 7 * dt;
@@ -167,7 +191,7 @@ export function makePlayer(crowd, cam, vehicles, life) {
         if (dist > BARRIER_RADIUS) { const scale = BARRIER_RADIUS / dist; o.x *= scale; o.z *= scale; v.v = 0; }
       }
       for (const [j, wheel] of v.wheels.entries()) {
-        if (!inWater) wheel.children[0].rotation.x += speed * dt / .43;
+        if (!inWater && !(inp.jump && onGround)) wheel.children[0].rotation.x += speed * dt / .43;
         if (j < 2) wheel.rotation.y = -v.st * .45;
       }
     }
@@ -202,7 +226,7 @@ export function makePlayer(crowd, cam, vehicles, life) {
       plume.visible = !cartAirborne && !inp.jump && inp.y > 0;
       if (plume.visible) plume.scale.z = (v.open ? 2.4 : 1.2) * inp.y * (.9 + Math.sin(t * 61 + i) * .1);
     }
-    p.pos.set(...v.seat).applyQuaternion(v.g.quaternion).add(o); p.yaw = v.yaw; p.speed = Math.abs(v.v); p.vel.set(Math.sin(v.yaw) * v.v, 0, Math.cos(v.yaw) * v.v); if (T - lastDrag > 1.4 && Math.abs(v.v) > 1.5) {
+    p.pos.set(...v.seat).applyQuaternion(v.g.quaternion).add(o); p.yaw = v.yaw; { const l = v.type === 'car' ? v.slide : 0, s = Math.sin(v.yaw), k = Math.cos(v.yaw); p.speed = Math.hypot(v.v, l); p.vel.set(s * v.v + k * l, 0, k * v.v - s * l); } if (T - lastDrag > 1.4 && Math.abs(v.v) > 1.5) {
       const follow = v.type === 'car' ? 1 - Math.exp(-dt * 10) : dt * 2.4;
       c.yaw = turn(c.yaw, v.yaw + (v.type !== 'car' && v.v < -1 ? Math.PI : 0), follow);
     }
