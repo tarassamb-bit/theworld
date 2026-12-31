@@ -55,7 +55,19 @@ h1{margin:0;font-size:clamp(56px,10vw,136px);line-height:.88;font-weight:800;let
 .set{margin-top:14px}.set>span{display:block;font-weight:800;margin-bottom:5px}.set>div{display:flex;flex-wrap:wrap;gap:8px}input[type=range]{width:100%;height:32px;accent-color:var(--hot);font-size:16px}
 #keys{display:grid;grid-template-columns:auto 1fr;gap:2px 16px}#keys b{font-weight:800}#keys i{font-style:normal}@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
-<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+<!-- Keep the terrain and its consumers on the same mine layout across cached reloads. -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three.module.js",
+    "./src/world.js": "./src/world.js?v=7cad39f",
+    "./src/places.js": "./src/places.js?v=7cad39f",
+    "./src/player.js": "./src/player.js?v=7cad39f",
+    "./src/land.js": "./src/land.js?v=7cad39f",
+    "./src/nature.js": "./src/nature.js?v=7cad39f"
+  }
+}
+</script>
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="The island of Dranlandia in 3D"></canvas>
