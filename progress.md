@@ -11,3 +11,4 @@ Removed countryside stone field walls, collision boxes and placement reservation
 Mine now descends 15 m to a crystal chamber. Verified player travel to 75.2 m and back, camera height, clear entrance, 198 residents and unblocked vehicle starts.
 Versioned the mine modules in the import map. Verified game startup and reload in Chrome with a simulated stale unversioned world.js, one shared world instance and 198 homes.
 Reproduced the 56% startup crash with an old show.js. Versioned all game modules and verified initial load and reload with 198 homes while the stale unversioned script was available.
+Rebuilt the gold and coal mine around the exact -1331, 208, 356 portal. Terrain and movement checks are in progress; screenshots and final commit still pending.

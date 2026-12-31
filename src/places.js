@@ -1,4 +1,4 @@
-﻿// Everything people built: villages, harbor, sea walls, lighthouse, mine, villa, farms, bridges and the small adventures
+// Everything people built: villages, harbor, sea walls, lighthouse, mine, villa, farms, bridges and the small adventures
 import * as THREE from 'three';
 import * as w from './world.js';
 import { Kit, mesh, box, cyl, cone, ball, orb, dome, ring, lathe, slab, vault, prism, TEX } from './kit.js';
@@ -34,7 +34,7 @@ const GLASS = '#8fd0e2', WOOD = ['#a57b50', '#8d6741', '#b48d5f'], WALLS = ['#f1
 for (const [t, l] of [[1, [...WALLS, '#fffaf2', '#fffdf8', '#f6e8d6', '#f5efe4', '#fffaf0', '#f7e3cf', '#e6eef4']], [2, [...WOOD, '#8a6242', '#7d5a3f', '#7a5638']], [4, [STONE, '#e4dccf', '#f0e6d4', '#eadfcb', '#d8ccb8', '#f3eadb']], [5, ['#a08f86', '#8f8790', '#a59ca0', '#8f8492', '#a3979f', '#c39d80', '#b58f74', '#cfae8f', '#a98a76', '#9a909c']], [6, [GLASS]]]) for (const c of l) TEX.set(c, t);
 
 export function buildPlaces(U, scene) {
-  let R = w.rng(77); const group = new THREE.Group(), spin = [], homes = [], spots = {}, start = { cars: [], bikes: [], boats: [] }, lampsAt = []; scene.add(group); for (const [x, z] of w.rounds) w.reserve(x, z, 13);
+  let R = w.rng(77); const group = new THREE.Group(), spin = [], homes = [], spots = {}, start = { cars: [], bikes: [], boats: [] }, lampsAt = []; let mineInterior = null; scene.add(group); for (const [x, z] of w.rounds) w.reserve(x, z, 13);
   const pick = a => a[R() * a.length | 0], out = k => { const m = mesh(k, U); group.add(m); return m; };
   const at = (x, z, ry, lx, lz) => [x + lx * Math.cos(ry) + lz * Math.sin(ry), z - lx * Math.sin(ry) + lz * Math.cos(ry)];
   const solid = (x, z, ry, lx, lz, hx, hz, y0, y1) => { const [a, b] = at(x, z, ry, lx, lz); w.addBox(a, b, hx, hz, ry, y0, y1); };
@@ -552,7 +552,7 @@ export function buildPlaces(U, scene) {
 
   // ---------------------------------------------------------- mine
   {
-    const k=new Kit(), m=w.mine, {x,y,z,yaw:ry}=m;
+    let k=new Kit(); const m=w.mine, {x,y,z,yaw:ry}=m;
     const stone='#4a4042', woodD='#7a5d4a', woodL='#9c7a5a', rail='#3a3530', lantern='#ffd480';
     const goldCol='#ffd700', coalCol='#1a1a1a';
     w.reserve(x,z,25);
@@ -570,134 +570,74 @@ export function buildPlaces(U, scene) {
     k.add(orb(8), lantern, 0, hf+19.5, 0, .8, .8, .8, {g:2});   // beacon light
     // headframe roof
     k.add(slab(7,7,.5,1,.1), '#2a2522', 0, hf+18, 0);
-    w.addPole(x,z, .15, y, y+20);
-    // ----- Shaft: vertical cylinder with ladder & platforms at each level
-    const shaftR=3, shaftDepth=80;
-    for (let d=0; d<=shaftDepth; d+=1.2) {                     // shaft lining (local Y = -d)
-      k.cyl(stone, 0, -d, 0, shaftR+.1, 1.2, {n:12, t:4});
+    out(k); k=new Kit(); k.push(x,y,z,ry);
+    // Open ramp entrance and four connected haulage levels.
+    const driftH=m.height;
+    const floorBox = (u, v, depth, width, length, h = .35, color = '#2d2824') => {
+      k.add(box(), color, u, -depth-h/2, -v, width, h, length, { t:4 });
+      solid(x,z,ry,u,-v,width/2,length/2,y-depth-h,y-depth);
+    };
+    const ceilingBox = (u,v,depth,width,length,h=.35) => {
+      k.add(box(), '#24201e', u, -depth+driftH+h/2, -v, width, h, length, { t:4 });
+      solid(x,z,ry,u,-v,width/2,length/2,y-depth+driftH,y-depth+driftH+h);
+    };
+    const wall = (u,v,depth,width,length) => {
+      k.add(box(), stone, u, -depth+driftH/2, -v, width, driftH, length, { t:4 });
+      solid(x,z,ry,u,-v,width/2,length/2,y-depth,y-depth+driftH);
+    };
+    const tunnel = (u0,u1,v0,v1,depth,acrossU=true) => {
+      const uc=(u0+u1)/2, vc=(v0+v1)/2, uw=u1-u0, vl=v1-v0;
+      floorBox(uc,vc,depth,uw,vl); ceilingBox(uc,vc,depth,uw+.4,vl+.4);
+      if (acrossU) for(const side of [-1,1]) for(const part of [-1,1]) wall(part*(uw/4+3),vc+side*vl/2,depth,uw/2-3,.6);
+      else { for(const s of [-1,1]) wall(uc+s*uw/2,vc,depth,.6,vl); }
+    };
+    // The portal ramps down 20 m over 30 m into Level 1.
+    for (let v=0; v<30; v+=.5) {
+      const d=(v+.25)*20/30, uc=0, vc=v+.25, len=.56;
+      floorBox(uc,vc,d,12,len,.42);
+      ceilingBox(uc,vc,d,12.4,len+.4,.35);
+      for(const s of [-1,1]) wall(s*6,vc,d,.5,len);
+      if (v%6===0) for(const s of [-1,1]) { k.box(woodD,s*5.45,-d+1.9,-vc,.32,4,.32); solid(x,z,ry,s*5.45,-vc,.16,.16,y-d,y-d+4.2); }
     }
-    for (let L of m.levels) {                                   // level stations
-      const fl = -L;                                           // local Y = -depth
-      k.cyl(stone, 0, fl-.2, 0, shaftR, .4, {n:12, t:4});     // station floor ring
-      // ladder rungs on shaft wall
-      for (let a=0; a<4; a++) {
-        const ang=a*1.57, ux=Math.cos(ang)*2.5, vz=Math.sin(ang)*2.5;
-        k.beam(woodD, [ux,fl+1.8,vz], [ux,fl-.2,vz], .08, {n:4});
-      }
-    }
-    // ----- Main drifts & cross-cuts on 4 levels
-    const driftW=m.driftW, driftH=m.driftH, xcutW=m.xcutW, xcutH=m.xcutH;
-    const chamberR=m.chamberR, chamberH=m.chamberH, step=m.timberStep;
-    // For each level
     for (let li=0; li<m.levels.length; li++) {
-      const L=m.levels[li], fl = -L;                           // local Y = -depth
-      const flAbs = y + fl;                                    // absolute world Y
-      // --- Main haulage drift (E-W along mine axis)
-      const buildDrift = (u0,u1,v0,v1, halfW, halfH, name) => {
-        const len = v1-v0, mid = (v0+v1)/2;
-        // Floor (flat per level) at local Y = fl
-        k.add(box(), '#2d2824', 0, fl-.3, -mid, halfW*2, .6, len, {t:4});
-        // Ceiling at local Y = fl + halfH
-        k.add(box(), '#1e1a18', 0, fl+halfH+.3, -mid, halfW*2+.4, .6, len+.4, {t:4});
-        // Side walls
-        for (const sign of [-1,1]) {
-          k.box(stone, sign*(halfW+.3), fl-.5, -mid, .6, halfH+1, len, {t:4});
-          solid(x,z,ry, sign*(halfW+.3), -mid, .3, len/2, flAbs-.5, flAbs+halfH+.5);
-        }
-        // Timber sets every 'step' metres
-        for (let v=v0; v<=v1; v+=step) {
-          const h=fl;
-          for (const sign of [-1,1]) {
-            k.box(woodD, sign*(halfW-.2), h-.2, -v, .35, halfH+.4, .35);
-            k.beam(woodD, [sign*(halfW-.2), h+halfH-.3, -v], [sign*(halfW/2), h+halfH-.8, -v], .15, {n:4});
-            solid(x,z,ry, sign*(halfW-.2), -v, .18, .18, flAbs-.3, flAbs+halfH);
-          }
-          k.box(woodD, 0, h+halfH-.1, -v, halfW*1.8, .35, .35);
-          // Hanging lantern on center beam
-          k.cyl(DARK, 0, h+halfH-.5, -v, .05, .6);
-          k.cyl(DARK, 0, h+halfH-.55, -v, .25, .1);
-          k.add(orb(8), lantern, 0, h+halfH-.7, -v, .2, .25, .2, {g:2});
-          // Rails (two)
-          k.box(rail, -1.1, h+.05, -v, .2, .15, step);
-          k.box(rail,  1.1, h+.05, -v, .2, .15, step);
-          // Sleepers
-          for (let s=0; s<step; s+=.6) k.box(woodD, 0, h, -v-s, 2.5, .1, .6);
-        }
-        // Ore veins in walls (gold & coal)
-        for (let v=v0+5; v<v1; v+=15) {
-          const vein = (uOffset, vPos, side) => {
-            const c = side==='gold' ? goldCol : coalCol;
-            k.add(ball(1), c, uOffset, fl+1+R()*3, -vPos, .6+R()*.6, .4+R()*.4, .6+R()*.6, {t:5});
-            k.add(cone(5), c, uOffset, fl+1+R()*3, -vPos, .4, .8, .4, {r:[0,R(),R()],g:1.5});
-          };
-          vein(-halfW-.5, v, 'gold');
-          vein( halfW+.5, v, 'coal');
-          vein( halfW+.5, v, 'gold');
-          vein(-halfW-.5, v, 'coal');
-        }
-      };
-      // Main drift: 240m long, 8m half-width, 5m tall
-      buildDrift(-driftW, driftW, -120, 120, driftW, driftH, 'main');
-      // Cross-cuts (N-S) at stations
-      const stations = [-90,-60,-30,0,30,60,90];
-      for (const V of stations) {
-        // Cross-cut drift
-        buildDrift(-xcutW, xcutW, V-xcutW, V+xcutW, xcutW, xcutH, 'xcut');
-        // Chambers ("taverns") at ends of cross-cuts, both sides
-        for (const side of [-1,1]) {
-          const uc = side*(50+chamberR), vc = V;
-          const cx = uc, cz = -vc;
-          // Chamber floor at local Y = fl
-          k.add(box(), '#2d2824', cx, fl-.3, cz, chamberR*2, .6, chamberR*2, {t:4});
-          // Chamber ceiling (arched) at local Y = fl + chamberH
-          k.add(slab(chamberR*2+.4, chamberR*2+.4, 1, 1, .15), '#1e1a18', cx, fl+chamberH+.3, cz, 1,1,1,{t:4});
-          // Chamber walls
-          for (const sign of [-1,1]) {
-            k.box(stone, cx+sign*(chamberR+.3), fl-.5, cz, .6, chamberH+1, chamberR*2, {t:4});
-            k.box(stone, cx, fl-.5, cz+sign*(chamberR+.3), chamberR*2, chamberH+1, .6, {t:4});
-            solid(x,z,ry, cx+sign*(chamberR+.3), cz, .3, chamberR, flAbs-.5, flAbs+chamberH+.5);
-            solid(x,z,ry, cx, cz+sign*(chamberR+.3), chamberR, .3, flAbs-.5, flAbs+chamberH+.5);
-          }
-          // Timber posts in chamber corners
-          for (const sx of [-1,1]) for (const sz of [-1,1]) {
-            k.box(woodD, cx+sx*(chamberR-1), fl-.1, cz+sz*(chamberR-1), .4, chamberH+.2, .4);
-          }
-          // Chamber lanterns (4 corners + center)
-          for (const [lx, lz] of [[-4,-4],[4,-4],[-4,4],[4,4],[0,0]]) {
-            k.cyl(DARK, cx+lx, fl+chamberH-.5, cz+lz, .05, .6);
-            k.cyl(DARK, cx+lx, fl+chamberH-.55, cz+lz, .25, .1);
-            k.add(orb(8), lantern, cx+lx, fl+chamberH-.7, cz+lz, .2, .25, .2, {g:2});
-          }
-          // Rich ore veins in chamber walls
-          for (let ki=0; ki<4; ki++) {
-            const ang = ki*1.57 + R()*.3;
-            const vr = chamberR*.7;
-            const ux = cx + Math.cos(ang)*vr, vz = cz + Math.sin(ang)*vr;
-            const c = R()<.5 ? goldCol : coalCol;
-            k.add(ball(1), c, ux, fl+1+R()*5, vz, 1+R()*.8, .8+R()*.6, 1+R()*.8, {t:5});
-            k.add(cone(5), c, ux, fl+1+R()*5, vz, .8, 1.5, .8, {r:[0,R(),R()],g:2});
-          }
-          // Wooden crates & barrels in chamber (miner stash)
-          for (let i=0; i<6; i++) {
-            const ox = cx + (R()-.5)*8, oz = cz + (R()-.5)*8, oy = fl + (i%2)*.6;
-            k.box(woodD, ox, oy, oz, .6+.2*R(), .6+.2*R(), .6+.2*R());
-          }
+      const L=m.levels[li], mainStart=L===20?30:0;
+      tunnel(-6,6,mainStart,120,L,false);
+      for (const V of m.stations) {
+        tunnel(-62,62,V-6,V+6,L,true);
+        for (const side of [-1,1]) tunnel(side*62-10,side*62+10,V-10,V+10,L,false);
+      }
+      // Timber portal sets, rail sleepers, and low power lanterns.
+      for (let v=Math.max(mainStart,6); v<=120; v+=6) {
+        const floorY=y-L;
+        for(const s of [-1,1]) { k.box(woodD,s*5.25,-L+2.1,-v,.32,4.2,.32); solid(x,z,ry,s*5.25,-v,.16,.16,floorY-.1,floorY+4.4); }
+        k.box(woodD,0,-L+4.25,-v,5.5,.28,.3);
+        k.cyl(DARK,0,-L+3.95,-v,.05,.6); k.add(orb(8),lantern,0,-L+3.7,-v,.18,.22,.18,{g:1.5});
+        k.box(rail,-1.1,-L+.16,-v,.14,.12,6); k.box(rail,1.1,-L+.16,-v,.14,.12,6);
+        k.box(woodD,0,-L,-v,2.7,.1,.55);
+        if (v%18===6) for (const s of [-1,1]) {
+          const c=s<0?'#ffd700':'#181818';
+          k.add(ball(1),c,s*5.62,-L+1.65,-v,.65,.55,.9,{t:5});
         }
       }
-      // Shaft station platform at this level (already done in shaft loop)
-      // Add mine carts on main drift
-      for (let v=-100; v<=100; v+=40) {
-        if (R()<.5) continue;
-        const h=fl;
-        // Cart body
-        k.add(slab(1.5,2.2,.2,.9,.06), '#5b6472', 0, h+.54, -v);
-        for (const b of [-.6,.6]) for (const a of [-.62,.62])
-          k.add(cyl(10), DARK, a, h+.455, -v+b, .26, .12, .26, {r:[0,0,PI/2]});
-        // Ore load
-        for (let i=0;i<9;i++) k.add(ball(0), i%3?stone:goldCol, (i%3-1)*.44, h+1.48, -v+(Math.floor(i/3)-1)*.65, .28,.28,.28);
-        solid(x,z,ry, 0, -v, .75, 1.1, flAbs, flAbs+1.6);
+      // Sloped galleries join adjacent levels; each upper and lower end meets a drift.
+      if (li<3) {
+        const station=32+li*32, slope=-Math.atan2(20,34), midDepth=L+10;
+        k.add(box(),'#2d2824',22,-midDepth-.22,-station,34,.44,6,{r:[0,0,slope]});
+        k.add(box(),'#24201e',22,-midDepth+driftH+.18,-station,34,.36,6.2,{r:[0,0,slope]});
+        for(const s of [-1,1]) k.add(box(),stone,22,-midDepth+driftH/2,-station+s*3,34,driftH,.5,{r:[0,0,slope]});
+        k.box(rail,22,-midDepth+.12,-station-1.1,34,.12,.14,{r:[0,0,slope]});
+        k.box(rail,22,-midDepth+.12,-station+1.1,34,.12,.14,{r:[0,0,slope]});
+      }
+      // Ore carts on the haulage rails.
+      for (const v of [46,82,112]) {
+        k.add(slab(1.7,2.4,.22,1,.05),'#626b72',0,-L+.62,-v);
+        for(const b of [-.7,.7]) for(const a of [-.62,.62]) k.add(cyl(10),DARK,a,-L+.48,-v+b,.24,.12,.24,{r:[0,0,PI/2]});
+        for(let n=0;n<6;n++) k.add(ball(0),n%3?'#54504d':goldCol,(n%3-1)*.45,-L+1.2,-v+(n>>1-1)*.48,.3,.28,.3);
       }
     }
+    mineInterior=out(k); mineInterior.visible=false;
+    for(const L of m.levels) { const [lx,ly,lz]=m.toWorld(0,72,L), light=new THREE.PointLight('#ffc477',14,30,1.8); light.position.set(lx,ly+3.1,lz); mineInterior.add(light); }
+    k=new Kit(); k.push(x,y,z,ry);
     // ----- Surface buildings at shaft collar: shed, ore bin, blacksmith
     k.push(0,0,8,.9); OTHER.shed(k,'#e2d3bb',TILE[3],'#74875a'); k.pop();
     solid(x,z,ry,0,8,3.8,3.8,y-1,y+5);
@@ -839,5 +779,5 @@ export function buildPlaces(U, scene) {
   // a cart whose spot ended up against a wall moves to the nearest clear ground
   const tight = (x, z) => w.near(x, z, 2.6) || w.collide({ x, z, y: Y(x, z) + .1 }, 1.3, 1.6);
   for (const c of start.cars) if (w.collide({ x: c[0], z: c[1], y: Y(c[0], c[1]) + .1 }, 1.3, 1.6)) search: for (let r = 2; r < 24; r += 1.5) for (let i = 0; i < 16; i++) { const x = c[0] + Math.sin(i * PI / 8) * r, z = c[1] + Math.cos(i * PI / 8) * r; if (!tight(x, z) && Math.abs(Y(x + 2, z) - Y(x - 2, z)) + Math.abs(Y(x, z + 2) - Y(x, z - 2)) < 1.2) { c[0] = x; c[1] = z; break search; } }
-  return { group, homes, spots, civic: life.made, start, lamps: lampsAt, update(dt, t) { for (const [m, a, v] of spin) a === 'wave' ? m.rotation.y = .5 + Math.sin(t * 1.7) * .25 : m.rotation[a] += v * dt; } };
+  return { group, homes, spots, civic: life.made, start, mineInterior, lamps: lampsAt, update(dt, t) { for (const [m, a, v] of spin) a === 'wave' ? m.rotation.y = .5 + Math.sin(t * 1.7) * .25 : m.rotation[a] += v * dt; } };
 }

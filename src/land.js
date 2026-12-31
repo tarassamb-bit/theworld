@@ -22,11 +22,11 @@ vec3 rockSide(float l,vec3 q,vec3 dx,vec3 dy,vec3 bw,float s,out vec3 nn){ vec3 
  if(bw.y>.05){ vec3 u=vec3(q.xz*s,l); vec2 a=dx.xz*s,b=dy.xz*s; c+=textureGrad(tG,u,a,b).rgb*bw.y; t=textureGrad(tGN,u,a,b).rgb*2.-1.; nn+=vec3(t.x,0.,t.y)*bw.y; }
  return c; }`).replace('#include <color_fragment>', `
  vec2 p=vW.xz; vec3 Dx=dFdx(vW), Dy=dFdy(vW); vec2 dx=Dx.xz, dy=Dy.xz; float dist=distance(cameraPosition,vW), nearF=1.-smoothstep(70.,380.,dist);
- // Cut the entrance only where the terrain intersects the tunnel lining.
+ // A small portal opening, with no terrain strip behind the hillside.
  vec2 mouth=p-vec2(${mine.x},${mine.z});
- vec2 axis=vec2(${Math.sin(mine.yaw)},${Math.cos(mine.yaw)});
- float tunnel=-dot(mouth,axis);
- if(tunnel>0. && tunnel<32. && abs(dot(mouth,vec2(axis.y,-axis.x)))<3.52 && vW.y<${mine.y+5.8}) discard;
+ float u=dot(mouth,vec2(${Math.cos(mine.yaw)},${-Math.sin(mine.yaw)}));
+ float v=-dot(mouth,vec2(${Math.sin(mine.yaw)},${Math.cos(mine.yaw)}));
+ if(abs(u)<6.2 && v>-1.2 && v<7.2 && vW.y<${mine.y+5.2}) discard;
  vec2 uv=((p-ORG)/${CELL}.+.5)/GRID; vec4 nt=texture2D(tN,uv); vec2 nx=nt.xy*2.-1.; vec3 sn=normalize(vec3(nx.x,sqrt(max(.02,1.-dot(nx,nx))),nx.y));
  float n1=fbm(p*.021), n2=vn(p*.13), n3=mix(.5,vn(p*.9),nearF), slope=1.-sn.y;
  vec2 wuv=uv+(vec2(vn(p*.045),vn(p*.045+40.))-.5)*30./${CELL}./GRID;
