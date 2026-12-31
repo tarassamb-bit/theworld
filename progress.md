@@ -14,3 +14,4 @@ Reproduced the 56% startup crash with an old show.js. Versioned all game modules
 Rebuilt the gold and coal mine around the exact -1331, 208, 356 portal. Terrain and movement checks are in progress; screenshots and final commit still pending.
 Added a small portal cut and fade transition; test runs exposed blocking ramp floor boxes and I removed those duplicate colliders so the mine volume owns movement.
 Verified portal walk in and out in the live player loop. Added mine end walls after the level screenshot exposed a view through the dead ends.
+Final live check on the 8101 worktree server: terrain validation sampled 65,471 points with zero failures and 5.265 m minimum clearance; collision validation passed all 32 walk and high-speed wall/floor/ceiling cases across levels 20, 40, 60 and 80. Hillside and elevated entrance screenshots plus all four level screenshots are saved under browser-artifacts. `git diff --check` is clean.
