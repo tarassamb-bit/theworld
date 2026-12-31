@@ -2,6 +2,7 @@
 export function makeSound() {
   let x, master, on = true, analyser;
   const nodes = {};
+  let suspendedByHidden = false;
 
   function clamp(v, a = 0, b = 1) { return Math.max(a, Math.min(b, v)); }
   function lerp(a, b, t) { return a + (b - a) * t; }
@@ -34,6 +35,18 @@ export function makeSound() {
     return b;
   };
 
+  // Shared noise buffer for all engines (2s brown noise at low level)
+  let sharedNoiseBuf = null;
+  const getSharedNoiseBuf = () => {
+    if (!sharedNoiseBuf) {
+      const n = x.sampleRate * 2;
+      sharedNoiseBuf = x.createBuffer(1, n, x.sampleRate);
+      const d = sharedNoiseBuf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * 0.1;
+    }
+    return sharedNoiseBuf;
+  };
+
   // Real engine using oscillators (saw/triangle) + lowpass + subtle noise
   const makeEngine = (type) => {
     const gain = x.createGain(); gain.gain.value = 0;
@@ -46,12 +59,9 @@ export function makeSound() {
     const osc2 = x.createOscillator(); osc2.type = 'sawtooth';
     const osc3 = x.createOscillator(); osc3.type = 'triangle';
 
-    // Subtle noise layer
+    // Subtle noise layer (shared buffer)
     const noiseSrc = x.createBufferSource();
-    const noiseBuf = x.createBuffer(1, x.sampleRate * 2, x.sampleRate);
-    const noiseData = noiseBuf.getChannelData(0);
-    for (let i = 0; i < noiseData.length; i++) noiseData[i] = (Math.random() * 2 - 1) * 0.1;
-    noiseSrc.buffer = noiseBuf; noiseSrc.loop = true;
+    noiseSrc.buffer = getSharedNoiseBuf(); noiseSrc.loop = true;
 
     const noiseGain = x.createGain(); noiseGain.gain.value = 0;
     const noiseFilter = x.createBiquadFilter();
@@ -103,6 +113,14 @@ export function makeSound() {
         noiseGain.gain.setTargetAtTime(0, ct, 0.1);
         setTimeout(() => {
           osc1.stop(); osc2.stop(); osc3.stop(); noiseSrc.stop();
+          // Disconnect all nodes to prevent leaks
+          osc1.disconnect(); osc2.disconnect(); osc3.disconnect();
+          noiseSrc.disconnect();
+          noiseFilter.disconnect();
+          noiseGain.disconnect();
+          oscGain.disconnect();
+          filter.disconnect();
+          gain.disconnect();
         }, 200);
       }
     };
@@ -122,6 +140,7 @@ export function makeSound() {
     return { src, filter, gain };
   };
 
+  // Sand hiss + rolling sand sound
   const makeSandHiss = () => {
     const src = x.createBufferSource();
     const buf = x.createBuffer(1, x.sampleRate * 2, x.sampleRate);
@@ -130,6 +149,21 @@ export function makeSound() {
     src.buffer = buf; src.loop = true;
     const filter = x.createBiquadFilter();
     filter.type = 'highpass'; filter.frequency.value = 800; filter.Q.value = 0.3;
+    const gain = x.createGain(); gain.gain.value = 0;
+    src.connect(filter).connect(gain).connect(master);
+    src.start();
+    return { src, filter, gain };
+  };
+
+  // Rolling sand sound (lowpass noise, pitch/speed from 5 m/s)
+  const makeSandRoll = () => {
+    const src = x.createBufferSource();
+    const buf = x.createBuffer(1, x.sampleRate * 2, x.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * 0.15;
+    src.buffer = buf; src.loop = true;
+    const filter = x.createBiquadFilter();
+    filter.type = 'lowpass'; filter.frequency.value = 600; filter.Q.value = 0.5;
     const gain = x.createGain(); gain.gain.value = 0;
     src.connect(filter).connect(gain).connect(master);
     src.start();
@@ -217,6 +251,23 @@ export function makeSound() {
   const PAT = [0, 2, 3, 1, 2, 3, 1, 2];
   let beat = 0, bt = 0, boomed = 0, stepT = 0, nextBird = 2;
 
+  // Handle visibility changes
+  const handleVisibilityChange = () => {
+    if (!x) return;
+    if (document.hidden) {
+      if (x.state === 'running') {
+        suspendedByHidden = true;
+        x.suspend();
+      }
+    } else if (suspendedByHidden) {
+      suspendedByHidden = false;
+      x.resume();
+    }
+  };
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+  window.addEventListener('pagehide', () => { if (x && x.state === 'running') { suspendedByHidden = true; x.suspend(); } });
+  window.addEventListener('pageshow', () => { if (suspendedByHidden && x) { suspendedByHidden = false; x.resume(); } });
+
   return {
     click() { if (!x) return; step(0.5); setTimeout(() => x && step(0.35), 70); },
 
@@ -239,6 +290,7 @@ export function makeSound() {
         nodes.engine = null;
         nodes.drift = makeDrift();
         nodes.sandHiss = makeSandHiss();
+        nodes.sandRoll = makeSandRoll();
         nodes.splash = makeSplash();
         nodes.wind = makeWind();
         nodes.sea = makeAmbient('lowpass', 620, 0.3, 1.0);
@@ -262,6 +314,7 @@ export function makeSound() {
     getEngineFreq() { return nodes.engine ? nodes.engine.filter.frequency.value : 0; },
     getDriftGain() { return nodes.drift ? nodes.drift.gain.gain.value : 0; },
     getSandHissGain() { return nodes.sandHiss ? nodes.sandHiss.gain.gain.value : 0; },
+    getSandRollGain() { return nodes.sandRoll ? nodes.sandRoll.gain.gain.value : 0; },
     getSplashGain() { return nodes.splash ? nodes.splash.gain.gain.value : 0; },
     getWindGain() { return nodes.wind ? nodes.wind.gain.gain.value : 0; },
     getWindFreq() { return nodes.wind ? nodes.wind.filter.frequency.value : 0; },
@@ -321,19 +374,33 @@ export function makeSound() {
         // Engine already stopped above
       }
 
-      // Drift screech or sand hiss (silent when paused)
+      // Drift screech or sand hiss/roll (silent when paused)
       const onSand = s.rideOnSand || false;
-      const drifting = s.rideDrift > 0.3 && Math.abs(s.rideSlide || 0) > 1.5 && s.rideOnGround && !paused;
-      if (drifting && !onSand) {
+      const sliding = Math.abs(s.rideSlide || 0) > 1.0 && s.rideOnGround && !paused;
+      const drifting = s.rideDrift > 0.3 && sliding && !onSand;
+      
+      if (drifting) {
+        // Road drift screech
         setGain(nodes.drift.gain.gain, clamp((s.rideDrift || 0) * Math.abs(s.rideSlide || 0) * 0.08, 0, 0.25));
         setFreq(nodes.drift.filter.frequency, 2800 + Math.abs(s.rideSlide || 0) * 200, 0.1);
         setGain(nodes.sandHiss.gain.gain, 0);
-      } else if (drifting && onSand) {
-        setGain(nodes.sandHiss.gain.gain, clamp((s.rideDrift || 0) * Math.abs(s.rideSlide || 0) * 0.05, 0, 0.2));
+        setGain(nodes.sandRoll.gain.gain, 0);
+      } else if (onSand && sliding) {
+        // Sand: hiss when sliding (rideDrift may be low), rolling sound from ~5 m/s
+        const speedMs = Math.abs(s.rideV || 0);
+        const slideAmount = Math.abs(s.rideSlide || 0);
+        // Hiss from sliding (lower drift threshold on sand)
+        const hissGain = clamp((Math.max(s.rideDrift || 0, 0.15)) * slideAmount * 0.06, 0, 0.3);
+        setGain(nodes.sandHiss.gain.gain, hissGain);
+        // Rolling sand sound from ~5 m/s (18 km/h)
+        const rollGain = speedMs > 5 ? clamp((speedMs - 5) * 0.01, 0, 0.25) : 0;
+        setGain(nodes.sandRoll.gain.gain, rollGain);
+        setFreq(nodes.sandRoll.filter.frequency, 400 + speedMs * 30, 0.2);
         setGain(nodes.drift.gain.gain, 0);
       } else {
         setGain(nodes.drift.gain.gain, 0);
         setGain(nodes.sandHiss.gain.gain, 0);
+        setGain(nodes.sandRoll.gain.gain, 0);
       }
 
       // Splash: one-shot on water entry with cooldown
