@@ -31,11 +31,11 @@ async function runTests() {
 
   test('create and count', () => {
     const dust = makeSandDust(scene, { max: 160 });
-    assert(dust.count() === 0, 'initial count should be 0');
+    assert(dust.count === 0, 'initial count should be 0');
     assert(typeof dust.emit === 'function');
     assert(typeof dust.update === 'function');
     assert(typeof dust.clear === 'function');
-    assert(typeof dust.count === 'function');
+    assert(typeof dust.count === 'number');
     assert(dust.mesh.visible === false, 'mesh should be invisible when count=0');
     dust.dispose();
   });
@@ -44,7 +44,7 @@ async function runTests() {
     const dust = makeSandDust(scene, { max: 160 });
     for (const speed of [0, 1, 1.9]) {
       runFrames(dust, 120, 1/60, { x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed, slide: 0.5, amount: 10, wheelKey: 0 });
-      assert(dust.count() === 0, `speed ${speed} should emit 0 after 2s, got ${dust.count()}`);
+      assert(dust.count === 0, `speed ${speed} should emit 0 after 2s, got ${dust.count}`);
     }
     dust.dispose();
   });
@@ -53,7 +53,7 @@ async function runTests() {
     const dust = makeSandDust(scene, { max: 160 });
     // rate at speed=5, slide=0: (5*0.25)*10 = 12.5/s, over 1s = 12.5 -> should get ~12
     runFrames(dust, 60, 1/60, { x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 5, slide: 0, amount: 10, wheelKey: 0 });
-    assert(dust.count() > 0, `speed 5 should emit, got ${dust.count()}`);
+    assert(dust.count > 0, `speed 5 should emit, got ${dust.count}`);
     dust.dispose();
   });
 
@@ -69,7 +69,7 @@ async function runTests() {
         dust.update(dt, camera);
       }
       // Steady state: rate * avgLife = 3.3 * 1.2 = ~4 puffs live
-      results[fps] = dust.count();
+      results[fps] = dust.count;
       dust.dispose();
     }
     const vals = Object.values(results);
@@ -86,7 +86,7 @@ async function runTests() {
       dust.emit({ x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 20, slide: 1, amount: 10, dt: 1/60, wheelKey: i });
       dust.update(1/60, camera);
     }
-    assert(dust.count() <= 50, `count should not exceed max (50), got ${dust.count()}`);
+    assert(dust.count <= 50, `count should not exceed max (50), got ${dust.count}`);
     dust.dispose();
   });
 
@@ -94,12 +94,12 @@ async function runTests() {
     const dust = makeSandDust(scene, { max: 160 });
     // High rate for 1s to get many puffs
     runFrames(dust, 60, 1/60, { x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 10, slide: 0, amount: 10, wheelKey: 0 });
-    const initial = dust.count();
+    const initial = dust.count;
     assert(initial > 0, `should have puffs initially, got ${initial}`);
 
     // Advance 2 seconds (longer than max lifetime 1.6s)
     for (let i = 0; i < 120; i++) dust.update(1/60, camera);
-    assert(dust.count() === 0, `all puffs should be gone after 2s, got ${dust.count()}`);
+    assert(dust.count === 0, `all puffs should be gone after 2s, got ${dust.count}`);
     dust.dispose();
   });
 
@@ -116,20 +116,20 @@ async function runTests() {
   test('mesh.count equals live puffs (packed)', () => {
     const dust = makeSandDust(scene, { max: 160 });
     runFrames(dust, 30, 1/60, { x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 10, slide: 0, amount: 10, wheelKey: 0 });
-    assert(dust.mesh.count === dust.count(), `mesh.count ${dust.mesh.count} should equal count ${dust.count()}`);
+    assert(dust.mesh.count === dust.count, `mesh.count ${dust.mesh.count} should equal count ${dust.count}`);
     dust.dispose();
   });
 
   test('clear resets state', () => {
     const dust = makeSandDust(scene, { max: 160 });
     runFrames(dust, 30, 1/60, { x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 10, slide: 0, amount: 20, wheelKey: 0 });
-    assert(dust.count() > 0);
+    assert(dust.count > 0);
     dust.clear();
-    assert(dust.count() === 0);
+    assert(dust.count === 0);
     assert(dust.mesh.visible === false);
     // Emitting after clear works
     runFrames(dust, 30, 1/60, { x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 10, slide: 0, amount: 5, wheelKey: 0 });
-    assert(dust.count() > 0);
+    assert(dust.count > 0);
     dust.dispose();
   });
 
@@ -140,13 +140,13 @@ async function runTests() {
       dust.emit({ x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 4, slide: 0, amount: 1, dt: 1/60, wheelKey: 0 });
       dust.update(1/60, camera);
     }
-    const c0 = dust.count();
+    const c0 = dust.count;
     // Wheel 1: high rate
     for (let i = 0; i < 60; i++) {
       dust.emit({ x: 1, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 20, slide: 1, amount: 1, dt: 1/60, wheelKey: 1 });
       dust.update(1/60, camera);
     }
-    const c1 = dust.count();
+    const c1 = dust.count;
     assert(c1 > c0, `wheel 1 (high rate) should have more puffs than wheel 0: ${c1} > ${c0}`);
     dust.dispose();
   });
@@ -155,7 +155,7 @@ async function runTests() {
     const dust = makeSandDust(scene, { max: 160 });
     runFrames(dust, 30, 1/60, { x: 0, y: 0.1, z: 0, dirX: 0, dirZ: 1, speed: 10, slide: 0, amount: 5, wheelKey: 0 });
     dust.update(5, camera); // 5 second gap
-    assert(dust.count() >= 0 && dust.count() <= 160, `count valid after large dt: ${dust.count()}`);
+    assert(dust.count >= 0 && dust.count <= 160, `count valid after large dt: ${dust.count}`);
     dust.dispose();
   });
 
@@ -164,7 +164,7 @@ async function runTests() {
     runFrames(dust, 30, 1/60, { x: 0, y: 0.1, z: 0, dirX: 1, dirZ: 0, speed: 15, slide: 0.5, amount: 10, wheelKey: 0 });
     for (let i = 0; i < 500; i++) {
       dust.update(1/60, camera);
-      const c = dust.count();
+      const c = dust.count;
       assert(c >= 0 && !isNaN(c), `count should not be NaN: ${c}`);
     }
     dust.dispose();
@@ -183,7 +183,7 @@ async function runTests() {
   test('backwards emission direction', () => {
     const dust = makeSandDust(scene, { max: 160 });
     runFrames(dust, 30, 1/60, { x: 0, y: 0.1, z: 0, dirX: 1, dirZ: 0, speed: 10, slide: 0, amount: 10, wheelKey: 0 });
-    assert(dust.count() > 0, 'should emit backwards');
+    assert(dust.count > 0, 'should emit backwards');
     dust.dispose();
   });
 
@@ -194,7 +194,7 @@ async function runTests() {
     runFrames(dust1, 60, 1/60, { x: 0, y: 0.1, z: 0, dirX: 1, dirZ: 0, speed: 10, slide: 0, amount: 1, wheelKey: 0 });
     // With slide
     runFrames(dust2, 60, 1/60, { x: 0, y: 0.1, z: 0, dirX: 1, dirZ: 0, speed: 10, slide: 1, amount: 1, wheelKey: 0 });
-    assert(dust2.count() >= dust1.count(), `slide should increase emission: ${dust2.count()} >= ${dust1.count()}`);
+    assert(dust2.count >= dust1.count, `slide should increase emission: ${dust2.count} >= ${dust1.count}`);
     dust1.dispose(); dust2.dispose();
   });
 
