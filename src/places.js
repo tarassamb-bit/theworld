@@ -559,19 +559,7 @@ export function buildPlaces(U, scene) {
     w.reserve(x,z,25);
     // Kit origin at surface (x, y, z). Local Y: 0=surface, negative=underground.
     k.push(x,y,z,ry);
-    // ----- Surface: headframe over shaft (positive local Y)
-    const hf=1.5;
-    for (const sign of [-1,1]) {
-      k.box(woodD,sign*3.5,hf-1,0, .4,18,.4);                    // legs
-      k.box(woodD,0,hf+16,sign*3.5, 3.5,.4,.4);                 // top beams
-      k.box(woodD,sign*3.5,hf+8,0, .4,8,.4, {r:[0,0,sign*.35]}); // diagonal braces
-    }
-    k.cyl(METAL,0,hf+18.5,0, .6,1.5, {n:12});                  // sheave wheel
-    k.cyl(METAL,0,hf+17.5,0, .35,1, {n:12});
-    k.add(orb(8), lantern, 0, hf+19.5, 0, .8, .8, .8, {g:2});   // beacon light
-    // headframe roof
-    k.add(slab(7,7,.5,1,.1), '#2a2522', 0, hf+18, 0);
-    out(k); mineEntrance=new THREE.Group(); group.add(mineEntrance); mineInterior=new THREE.Group(); mineInterior.visible=false; group.add(mineInterior); minePortalCap=new THREE.Group(); group.add(minePortalCap); k=new Kit(); k.push(x,y,z,ry);
+    mineEntrance=new THREE.Group(); group.add(mineEntrance); mineInterior=new THREE.Group(); mineInterior.visible=false; group.add(mineInterior); minePortalCap=new THREE.Group(); group.add(minePortalCap); k=new Kit(); k.push(x,y,z,ry);
     const mineMats=mineMaterials(), addMineParts=(parent,parts,px,py,pz,rot=ry)=>{
       const g=new THREE.Group(); g.position.set(px,py,pz); g.rotation.y=rot;
       for(const part of parts){const obj=new THREE.Mesh(part.geometry,mineMats[part.materialKey]); obj.castShadow=true; obj.receiveShadow=true; g.add(obj);}
@@ -660,9 +648,6 @@ export function buildPlaces(U, scene) {
     // ----- Surface buildings at shaft collar: shed, ore bin, blacksmith
     k.push(20,0,8,.9); OTHER.shed(k,'#e2d3bb',TILE[3],'#74875a'); k.pop();
     solid(x,z,ry,20,8,3.8,3.8,y-1,y+5);
-    // Ore bin
-    k.push(-8,0,6,0); k.box(woodD,0,0,0,4,6,4); k.add(slab(4.4,4.4,1,.5,.1), '#2a2522', 0, 3, 0); k.pop();
-    solid(x,z,ry,-8,6,2,2,y,y+6);
     // Blacksmith forge
     k.push(8,0,6,0); k.box(stone,0,-.5,0,3,1,3); k.add(slab(3,3,.5,.3,.1), '#e2725b', 0, .5, 0); k.pop();
     solid(x,z,ry,8,6,1.5,1.5,y-1,y+2);
