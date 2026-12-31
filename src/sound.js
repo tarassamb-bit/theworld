@@ -292,8 +292,9 @@ export function makeSound() {
         const throttle = Math.abs(s.rideThrottle || 0);
         if (e.type === 'boat') {
           // Boat: steady motor sound based on speed
-          const targetGain = 0.08 + speedKmh * 0.003;
+          const targetGain = 0.15 + speedKmh * 0.005;
           setGain(e.gain.gain, targetGain);
+          setGain(e.oscGain.gain, 1);
           setGain(e.noiseGain.gain, targetGain * 0.3);
           e.setFreq(60 + speedKmh * 0.4);
         } else {
@@ -303,10 +304,10 @@ export function makeSound() {
           let gear = 0;
           for (let i = gearSteps.length - 1; i >= 0; i--) if (speedKmh >= gearSteps[i]) { gear = i; break; }
           const targetRPM = idle + throttle * 0.85 + gear * 0.15;
-          const gainMult = e.type === 'fast' ? 0.45 : 0.35;
+          const gainMult = e.type === 'fast' ? 0.6 : 0.5;
           const targetGain = targetRPM * gainMult;
           setGain(e.gain.gain, targetGain);
-          setGain(e.oscGain.gain, targetGain);
+          setGain(e.oscGain.gain, 1); // constant unity gain for oscillators
           setGain(e.noiseGain.gain, targetGain * 0.5);
           const baseFreq = e.type === 'fast' ? 90 : 80;
           const freq = baseFreq + speedKmh * (e.type === 'fast' ? 1.8 : 1.2) + gear * 25;
