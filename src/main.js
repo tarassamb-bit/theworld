@@ -14,6 +14,7 @@ import { makeBuses } from './buses.js';
 import { makePlayer } from './player.js';
 import { makeSound } from './sound.js';
 import { makeSand } from './sand.js';
+import { isSand } from './sand.js';
 
 const $ = id => document.getElementById(id), el = (t, c, s) => { const e = document.createElement(t); if (c) e.className = c; if (s !== undefined) e.textContent = s; return e; };
 const touch = matchMedia('(pointer:coarse)').matches, calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -36,6 +37,8 @@ async function boot() {
   { const v = makeCar(U, '#ff2d6f', true); v.yaw = CART_START[2]; scene.add(v.g); settle(v, ...CART_START, 1e9); vehicles.push(v); }
   places.start.boats.forEach(([x, z, r, k]) => { const v = makeBoat(U, k); v.yaw = r; v.level = w.waterAt(x, z) > 100 ? w.D.lake.y : 0; scene.add(v.g); v.g.position.set(x, v.level, z); vehicles.push(v); });
   const me = makePlayer(crowd, cam, vehicles, life), I = me.inp, C = me.cam, snd = makeSound(); vehicles.forEach(v => { v.v = 0; if (v.type === 'boat') me.float(v, v.g.position.x, v.g.position.z, 0); });
+  let prevSubmerged = new Map();
+  vehicles.forEach(v => prevSubmerged.set(v, v.submerged));
   // warm light from the nearest lamps at night
   const glow = [0, 1].map(() => { const l = new THREE.PointLight('#ffb765', 0, 24, 1.6); scene.add(l); return l; });
   let hour = 17, day = true, playing = false, q = 1, now = 0, paused = false;
@@ -76,7 +79,7 @@ async function boot() {
   // ---------------------------------------------------------- panels, talking, hints
   function open(n) { for (const k of ['map', 'menu', 'album']) $(k).hidden = k !== n; paused = !!n; if (n) { document.exitPointerLock?.(); keys.clear(); if (n === 'map') drawMap(); } else if (playing) $('view').focus(); }
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => open(null)); $('bmenu').onclick = () => open('menu'); $('bmap').onclick = () => open('map');
-  $('time').oninput = e => { hour = +e.target.value; }; $('run').onclick = () => { day = !day; $('run').textContent = day ? 'Time is moving' : 'Time is stopped'; $('run').setAttribute('aria-pressed', day); }; $('snd').onclick = () => { $('snd').textContent = snd.toggle() ? 'Sound is on' : 'Sound is off'; };
+  $('time').oninput = e => { hour = +e.target.value; }; $('run').onclick = () => { day = !day; $('run').textContent = day ? 'Time is moving' : 'Time is stopped'; $('run').setAttribute('aria-pressed', day); }; $('snd').textContent = snd.isMuted() ? 'Sound is off' : 'Sound is on'; $('snd').onclick = () => { $('snd').textContent = snd.toggle() ? 'Sound is on' : 'Sound is off'; };
   let talkT = 0, who = null; const say = p => { who = p; p.talk = 7; talkT = 7; $('who').textContent = p.name; $('job').textContent = p.title; $('line').textContent = life.say(p, hour); $('talk').hidden = false; };
   const use = () => { if (transit.use()) return; const p = me.use(); if (p) say(p); }; let toastT = 0; const toast = s => { $('toast').textContent = s; $('toast').classList.add('on'); toastT = 3; };
   sand.onBreak = () => toast('Sandcastle knocked over! It will be rebuilt in a while.');
@@ -136,7 +139,20 @@ async function boot() {
     const foc = D.free ? cam.position.clone().lerp(v.set(...D.free[1]), Math.min(1, 14 / cam.position.distanceTo(v))) : photo ? cam.position : watch ? wat : playing ? me.pos : cam.position; U.focus.value.copy(foc); life.update(dt, now, hour, watch || photo || transit.riding ? FAR : me.pos, foc); show.update(dt, now, hour, foc, life); { const c = cam.position, s = Math.min(1, w.shadeAt(c.x, c.z) * 1.9) * (c.y - w.heightAt(c.x, c.z) < 9 ? 1 : 0); post.eye.v += (s - post.eye.v) * (D.hold ? 1 : Math.min(1, real * 1.5)); } crowd.flush(); places.update(dt, now); sand.update(dt, now, { me, vehicles, life, camera: cam }); sky.update(hour, now, foc); land.update(cam.position, D.hold); water.update(cam.position); U.eye.value.copy(cam.position); cam.getWorldDirection(U.fwd.value); nature.update(cam, foc);
     if ((sec -= dt) < 0) { sec = .22; near.length = 0; if (U.night.value > .05) { for (const l of places.lamps) { const d = (l[0] - foc.x) ** 2 + (l[2] - foc.z) ** 2; if (d < 4900) near.push([d, l]); } near.sort((a, b) => a[0] - b[0]); } glow.forEach((g, i) => { g.intensity = near[i] ? U.night.value * 42 : 0; if (near[i]) g.position.set(near[i][1][0] + .3, near[i][1][1], near[i][1][2]); }); if (playing) hud(); }
     if (playing) labels(); if ((talkT -= dt) < 0 && !$('talk').hidden) $('talk').hidden = true; if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on');
-    const h = w.heightAt(me.pos.x, me.pos.z), m = w.matAt(me.pos.x, me.pos.z), lo = Math.max(0, 1 - me.pos.y / 60); snd.update(dt, now, { high: w.clamp(me.pos.y / 500), speed: me.speed, sea: h < 6 || m === w.BEACH ? lo : lo * .22, water: Math.max(w.clamp(1 - Math.hypot(me.pos.x - w.POOL.x, me.pos.y - 150, me.pos.z - w.POOL.z) / 260), w.riverDist(me.pos.x, me.pos.z) < 40 ? .3 : 0), motor: me.ride && me.ride.type !== 'bike', birds: U.day.value > .6 && (m === w.FOREST || m === w.VILLAGE || m === w.FARM) && me.pos.y - h < 60, party: hour > 19.2 && hour < 23.5 ? w.clamp(1 - Math.hypot(foc.x - show.P.party.x, foc.z - show.P.party.z) / 130) : 0, boom: show.boom, step: !me.ride && (me.act === 'walk' || me.act === 'run') ? me.speed : 0 });
+    const h = w.heightAt(me.pos.x, me.pos.z), m = w.matAt(me.pos.x, me.pos.z), lo = Math.max(0, 1 - me.pos.y / 60);
+    let ride = me.ride, rideType = ride?.type, rideFast = ride?.fast, rideElectric = ride?.type === 'car' && !ride?.fast;
+    let rideV = 0, rideThrottle = 0, rideDrift = 0, rideSlide = 0, rideOnGround = false, rideOnSand = false, splashTrigger = false, splashSpeed = 0;
+    if (ride && rideType === 'car') {
+      rideV = ride.v; rideThrottle = I.y; rideDrift = ride.drift || 0; rideSlide = ride.slide || 0;
+      const o = ride.g.position;
+      rideOnGround = !ride.submerged && (o.y - w.heightAt(o.x, o.z) < 1.5);
+      rideOnSand = isSand(o.x, o.z) && o.y - w.heightAt(o.x, o.z) < 1.2;
+      const wasSubmerged = prevSubmerged.get(ride) || false;
+      if (ride.submerged && !wasSubmerged) { splashTrigger = true; splashSpeed = Math.abs(rideV); }
+      prevSubmerged.set(ride, ride.submerged);
+    }
+    const flySpeed = me.mode === 'fly' ? me.speed : 0;
+    snd.update(dt, now, { high: w.clamp(me.pos.y / 500), speed: me.speed, sea: h < 6 || m === w.BEACH ? lo : lo * .22, water: Math.max(w.clamp(1 - Math.hypot(me.pos.x - w.POOL.x, me.pos.y - 150, me.pos.z - w.POOL.z) / 260), w.riverDist(me.pos.x, me.pos.z) < 40 ? .3 : 0), motor: ride && rideType !== 'bike', birds: U.day.value > .6 && (m === w.FOREST || m === w.VILLAGE || m === w.FARM) && me.pos.y - h < 60, party: hour > 19.2 && hour < 23.5 ? w.clamp(1 - Math.hypot(foc.x - show.P.party.x, foc.z - show.P.party.z) / 130) : 0, boom: show.boom, step: !ride && (me.act === 'walk' || me.act === 'run') ? me.speed : 0, ride, rideType, rideFast, rideElectric, rideV, rideThrottle, rideDrift, rideSlide, rideOnGround, rideOnSand, splashTrigger, splashSpeed, flySpeed });
     draw();
   }
   const draw = () => post.render(scene, water.group);
