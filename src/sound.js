@@ -75,13 +75,13 @@ export function makeSound() {
     osc1.start(); osc2.start(); osc3.start(); noiseSrc.start();
 
     if (type === 'boat') {
-      filter.frequency.value = 120;
+      filter.frequency.value = 180;
       osc1.frequency.value = 60; osc2.frequency.value = 61; osc3.frequency.value = 30;
     } else if (type === 'fast') {
-      filter.frequency.value = 180;
+      filter.frequency.value = 400;
       osc1.frequency.value = 90; osc2.frequency.value = 92; osc3.frequency.value = 45;
     } else {
-      filter.frequency.value = 160;
+      filter.frequency.value = 300;
       osc1.frequency.value = 80; osc2.frequency.value = 81; osc3.frequency.value = 40;
     }
 
@@ -303,10 +303,11 @@ export function makeSound() {
           let gear = 0;
           for (let i = gearSteps.length - 1; i >= 0; i--) if (speedKmh >= gearSteps[i]) { gear = i; break; }
           const targetRPM = idle + throttle * 0.85 + gear * 0.15;
-          const gainMult = e.type === 'fast' ? 0.12 : 0.1;
+          const gainMult = e.type === 'fast' ? 0.45 : 0.35;
           const targetGain = targetRPM * gainMult;
           setGain(e.gain.gain, targetGain);
-          setGain(e.noiseGain.gain, targetGain * 0.4);
+          setGain(e.oscGain.gain, targetGain);
+          setGain(e.noiseGain.gain, targetGain * 0.5);
           const baseFreq = e.type === 'fast' ? 90 : 80;
           const freq = baseFreq + speedKmh * (e.type === 'fast' ? 1.8 : 1.2) + gear * 25;
           e.setFreq(freq);
@@ -319,11 +320,11 @@ export function makeSound() {
       const onSand = s.rideOnSand || false;
       const drifting = s.rideDrift > 0.3 && Math.abs(s.rideSlide || 0) > 1.5 && s.rideOnGround && !paused;
       if (drifting && !onSand) {
-        setGain(nodes.drift.gain.gain, clamp((s.rideDrift || 0) * Math.abs(s.rideSlide || 0) * 0.02, 0, 0.35));
+        setGain(nodes.drift.gain.gain, clamp((s.rideDrift || 0) * Math.abs(s.rideSlide || 0) * 0.08, 0, 0.6));
         setFreq(nodes.drift.filter.frequency, 2800 + Math.abs(s.rideSlide || 0) * 200, 0.1);
         setGain(nodes.sandHiss.gain.gain, 0);
       } else if (drifting && onSand) {
-        setGain(nodes.sandHiss.gain.gain, clamp((s.rideDrift || 0) * Math.abs(s.rideSlide || 0) * 0.015, 0, 0.15));
+        setGain(nodes.sandHiss.gain.gain, clamp((s.rideDrift || 0) * Math.abs(s.rideSlide || 0) * 0.05, 0, 0.3));
         setGain(nodes.drift.gain.gain, 0);
       } else {
         setGain(nodes.drift.gain.gain, 0);
