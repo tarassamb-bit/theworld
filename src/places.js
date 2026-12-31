@@ -83,7 +83,7 @@ export function buildPlaces(U, scene) {
     glass: k => { k.box(STONE, 0, -2, 0, 5.4, 2.6, 9.4); k.box(GLASS, 0, .6, 0, 5, 1.7, 9, { g: .5 }); roof(k, 0, 2.3, 0, 9, 5, 1.5, { c: GLASS, t: 6, wall: GLASS, wt: 6, ry: PI / 2, ov: .06 }); for (let i = 0; i <= 6; i++) for (const s of [-1, 1]) { k.box('#e9ece8', s * 2.52, .6, -4.5 + i * 1.5, .08, 1.75, .08); k.add(box(), '#e9ece8', s * 1.27, 3.16, -4.5 + i * 1.5, 2.98, .09, .08, { r: [0, 0, -s * .54] }); } k.box('#e9ece8', 0, .1, 4.56, 1.3, 2.2, .08); return [[0, 0, 2.7, 4.7]]; },
     hall: (k, wall, c, sh) => { k.box(STONE, 0, -3, 0, 12.6, 3.5, 8.6); k.box(wall, 0, .5, 0, 12, 5.8, 8); k.box(STONE, 0, 3.35, 0, 12.15, .22, 8.15); roof(k, 0, 6.3, 0, 12, 8, 2.2, { c, wall, ov: .6 }); for (const x of [-4.4, -2.3, 2.3, 4.4]) { win(k, x, 2, 4, 0, 1.1, 1.8); win(k, x, 4.9, 4, 0, 1.1, 1.5, { s: sh }); win(k, x, 2, -4, PI, 1.1, 1.6); } k.box(STONE, 0, -3, 3.6, 3.7, 14.2, 3.4); k.box(STONE, 0, 11.2, 3.6, 4.1, .3, 3.8); for (const [a, b] of [[-1.5, -1.3], [1.5, -1.3], [-1.5, 1.3], [1.5, 1.3]]) k.box(STONE, a, 11.5, 3.6 + b, .5, 2.2, .5); k.add(lathe([[.65, 0], [.52, .3], [.4, .8], [.12, 1], [0, 1]], 14), '#b98d3e', 0, 11.9, 3.6); k.add(cone(4), c, 0, 14.75, 3.6, 3.1, 2.3, 3.1, { r: [0, PI / 4, 0], t: 3 }); k.add(cyl(24), '#f4f1e8', 0, 9.2, 5.34, 1.1, .1, 1.1, { r: [PI / 2, 0, 0], g: .6, t: 0 }); k.add(ring(.07, 24), DARK, 0, 9.2, 5.4, 1.1, 1.1, 1.1); k.box(DARK, 0, 9.2, 5.4, .08, .8, .04); k.add(box(), DARK, .3, 9.2, 5.4, .6, .08, .04); porch(k, 0, .5, 5.3, 0, sh); for (let i = 0; i < 3; i++) k.box(STONE, 0, -.6, 6.6 + i * .45, 3.6 + i * .7, 1 - i * .28, .9); return [[0, 0, 6, 4], [0, 3.6, 1.85, 1.7]]; } };
   const cottage = (k, wall, c, trim, variant) => {
-    const half = [3.45, 3.95, 3.7][variant], eave = [2.95, 3.1, 3.35][variant];
+    const half = 3.9, eave = [2.95, 3.4, 3.15][variant];
     k.box(STONE, 0, -3, 0, half*2+.18, 3.38, 6.6);
     k.box(wall, 0, .38, 0, half*2, eave-.38, 6.4);
     roof(k, 0, eave, 0, half*2, 6.4, 2.15, { c, wall, ov: .6 });
@@ -169,7 +169,7 @@ export function buildPlaces(U, scene) {
   const furnish = (f, seed) => { const old = R; R = w.rng(seed); const k = new Kit(); f(k); out(k); R = old; };
   // a picket fence around every cottage garden, with an open gate where the path comes in
   const plots = [], fences = k => {
-    const X = 5.35, FRONT = 6.35, BACK = -6.1, GATE = 1.4, PAINT = ['#f6f1e6', '#f6f1e6', '#e9dcc0', '#a57b50', '#8fb0a8'];
+    const X = 3.75, FRONT = 6.35, BACK = -7, GATE = 1.4, PAINT = ['#f6f1e6', '#f6f1e6', '#e9dcc0', '#a57b50', '#8fb0a8'];
     const inside = (x, z, own) => plots.some(([a, b, r], i) => { if (i === own) return false; const dx = x - a, dz = z - b, u = dx * Math.cos(r) - dz * Math.sin(r), v = dx * Math.sin(r) + dz * Math.cos(r); return Math.abs(u) < X - .05 && v < FRONT - .05 && v > BACK + .05; });
     plots.forEach(([x, z, ry], own) => {
       const color = PAINT[own * 3 % 5], P = (u, v) => at(x, z, ry, u, v);
@@ -196,6 +196,41 @@ export function buildPlaces(U, scene) {
     // only now make them solid, so that one garden's fence does not hide the next one's
     for (const [x, z, half, yaw, y] of fenced) w.addBox(x, z, half, .07, yaw, y - .5, y + .95);
   }, fenced = [];
+  // Cottages wall to wall: walk along both sides of every lane and only stop for a street, a square or the river.
+  const terraces = (k, max, ok) => {
+    const near = l => { let m = 1e9; for (let i = 0; i < l.p.length; i += 2) m = Math.min(m, Math.hypot(l.p[i] - SQUARE[0], l.p[i + 1] - SQUARE[1])); return m; };
+    const lanes = D.lines.filter(l => (l.t === 'street' || l.t === 'road') && near(l) < 150).map(l => { let far = 0; for (let i = 0; i < l.p.length; i += 2) far = Math.max(far, Math.hypot(l.p[i] - SQUARE[0], l.p[i + 1] - SQUARE[1])); return [far < 100 ? 0 : 1, near(l), l]; }).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(a => a[2]);
+    let made = 0;
+    for (const l of lanes) for (const side of [1, -1]) {
+      const run = []; let last = null;
+      for (let i = 0; i < l.p.length - 2; i += 2) {
+        const px = l.p[i], pz = l.p[i + 1], dx = l.p[i + 2] - px, dz = l.p[i + 3] - pz, q = Math.hypot(dx, dz); if (!q) continue;
+        // the direction turns smoothly from one stretch of the lane to the next
+        const dir = j => { const a = Math.max(0, Math.min(l.p.length - 4, j)); return Math.atan2(l.p[a + 2] - l.p[a], l.p[a + 3] - l.p[a + 1]); }, d0 = dir(i - 2), d1 = dir(i), d2 = dir(i + 2), mid = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
+        for (let t = 0; t < q; t += .1) {
+          const f = t / q, h = f < .5 ? mid(d0, d1, .5 + f) : mid(d1, d2, f - .5), x0 = px + dx * f, z0 = pz + dz * f, o = side * (l.w + 9), x = x0 - Math.cos(h) * o, z = z0 + Math.sin(h) * o;
+          if (last && Math.hypot(last[0] - x, last[1] - z) < 7.5) continue;
+          if (Math.hypot(x - SQUARE[0], z - SQUARE[1]) > 138 || !ok(x, z) || !w.isFree(x, z, 5.65) || w.riverDist(x, z) < 32 || used.some(u => Math.hypot(u[0] - x, u[1] - z) < 11.6) || run.some(u => u !== last && Math.hypot(u[0] - x, u[1] - z) < 7.4)) continue;
+          let bad = 0, lo = 1e9, hi = -1e9;
+          for (let j = 0; j < 12; j++) for (const r of [4, 5.4]) { const a = x + Math.cos(j * .524) * r, b = z + Math.sin(j * .524) * r, y = Y(a, b); bad += w.roadAt(a, b) + w.paveAt(a, b); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+          if (bad || hi - lo > 3.6 || lo < 2.5) continue;
+          last = [x, z, Math.atan2(x0 - x, z0 - z)]; run.push(last);
+        }
+      }
+      // a house standing all alone would only make a new gap
+      const joined = run.filter((a, i) => [run[i - 1], run[i + 1]].some(b => b && Math.hypot(a[0] - b[0], a[1] - b[1]) < 9));
+      if (made + joined.length > max) joined.length = Math.max(0, max - made);
+      for (const [x, z, ry] of joined) {
+        used.push([x, z]); if (w.matAt(x, z) === w.FARM) w.clearPlot(x, z);
+        build(k, x, z, ry, cottage, 5.8, ['#eee4d0', '#dbc9ab', '#f2ebdf', '#d4c6b6', '#e3cdb0'][made % 5], TILE[made % TILE.length], ['#365b52', '#72463d', '#375066', '#7a6a35'][made % 4], made % 3);
+        const [hx, hz] = at(x, z, ry, 0, 5.2); homes.push({ x: hx, z: hz, ry, row: true }); plots.push([x, z, ry]);
+        w.pave([...at(x, z, ry, 0, 3.2), ...at(x, z, ry, 0, 8.8)], 1.1);
+        if (made % 2) w.wishes.push([pick(['oak2', 'ash', 'umbrella']), ...at(x, z, ry, 0, -5.6), .6 + .07 * (made % 4)]);
+        made++;
+      }
+    }
+    return made;
+  };
   const used = [], village = (k, cx, cz, rad, n, more, ok, types = ['street', 'road'], resort = false) => {
     const c = [];
     for (const l of D.lines) if (types.includes(l.t)) {
@@ -216,26 +251,11 @@ export function buildPlaces(U, scene) {
         }
       }
     }
-    c.sort((a, b) => a[3] - b[3]); let made = 0, ex = 0, tot = 0;
+    c.sort((a, b) => a[3] - b[3]); let made = 0, ex = 0, tot = 0; if (resort) c.length = 0;
     for (const [x, z, ry] of c) { if (made >= n && ex >= more.length) break; if (used.some(o => Math.hypot(o[0] - x, o[1] - z) < (resort ? 11.6 : 19.5)) || !w.isFree(x, z, resort ? 5.65 : 8) || w.riverDist(x, z) < 32 || (ok && !ok(x, z))) continue; let bad = 0, lo = 1e9, hi = -1e9; for (let i = 0; i < 12; i++) for (const r of (resort ? [4,5.4] : [4,7])) { const a = x + Math.cos(i * .524) * r, b = z + Math.sin(i * .524) * r; bad += w.roadAt(a, b) + w.paveAt(a, b); const h = Y(a, b); lo = Math.min(lo, h); hi = Math.max(hi, h); } if (bad || hi - lo > 3.6 || lo < 2.5) continue;
       used.push([x, z]); tot++;
-      if (resort) {
-        if (w.matAt(x,z) === w.FARM) w.clearPlot(x,z);
-        const wall = ['#eee4d0','#dbc9ab','#f2ebdf','#d4c6b6'][tot % 4];
-        const trim = ['#365b52','#72463d','#375066'][tot % 3];
-        build(k,x,z,ry,cottage,5.8,wall,TILE[tot % TILE.length],trim,made % 3);
-        const [hx,hz] = at(x,z,ry,0,5.2);
-        homes.push({x:hx,z:hz,ry});
-        plots.push([x,z,ry]);
-        made++;
-        w.pave([...at(x,z,ry,0,3.2), ...at(x,z,ry,0,8.8)], 1.1);
-        for (const side of [-1,1]) {
-          if (side===1 || tot%3===0) w.wishes.push([pick(['oak2','ash','umbrella']), ...at(x,z,ry,side*3.4,-5.2), .73 + .09*(tot%4)]);
-          for (let i = 0; i < 4; i++) if (w.clearOfRoads(...at(x,z,ry,side*4.85,4.175-i*2.05),1.325)) R(); // keep the island's random order
-        }
-        continue;
-      }
       if ((tot % 5 < 3 || ex >= more.length) && made < n) house(k, x, z, ry, made++); else { const m = more[ex++]; if (!m) continue; build(k, x, z, ry, OTHER[m], m === 'shed' ? 6 : 8.5); if (m === 'shop') spot('shop', ...at(x, z, ry, 1, 6.4), ry); w.wishes.push([pick(['oak', 'ash', 'oak2', 'umbrella']), ...at(x, z, ry, pick([-8, 8]), -8), .7 + R() * .3], ['bush', ...at(x, z, ry, 6.5, 4), .7]); if (m !== 'shop') for (let i = 0; i < 5; i++) { const [a, b] = at(x, z, ry, 6.6 + R() * 1.6, -4 + i * 1.3), y = Y(a, b); if (!w.roadAt(a, b)) k.box(WOOD[i % 3], a, y - .1, b, 1, .8, 1, { r: [0, ry + R(), 0] }); } } }
+    if (resort) made = terraces(k, n, ok);
     if (n) furnish(q => life.furnish(q, n > 9 ? 'main' : cx > 0 ? 'east' : 'west', cx, cz, Math.min(rad, 260)), 901);
     for (const l of D.lines) if (types.includes(l.t)) for (let i = 6; i < l.p.length - 2; i += 6) { const x = l.p[i], z = l.p[i + 1]; if (Math.hypot(x - cx, z - cz) > rad + 40) continue; const dx = l.p[i + 2] - x, dz = l.p[i + 3] - z, q = Math.hypot(dx, dz), s = i % 12 < 6 ? 1 : -1, a = x - dz / q * s * (l.w + 1.6), b = z + dx / q * s * (l.w + 1.6); if (w.isFree(a, b, 1) && w.roadAt(a, b) < 60 && w.paveAt(a, b) < 40 && w.riverDist(a, b) > 16) lamp(k, a, b); }
     if (n) furnish(q => life.doorPaths(q, cx, cz, Math.min(rad, 260)), 902);
@@ -361,10 +381,13 @@ export function buildPlaces(U, scene) {
     // one ring of small shops looks onto the square, open only where a street comes in
     const NAMES = ['BAKERY', 'BOOKS', 'CAFÉ', 'FLOWERS', 'TOYS', 'GROCER', 'TEA ROOM', 'POTTERY', 'SWEETS', 'GIFTS', 'CAFÉ', 'FRUIT'], cafes = []; let made = 0;
     ways.forEach(({ a }, i) => {
-      const next = i + 1 < ways.length ? ways[i + 1].a : ways[0].a + 2 * PI, room = next - a - .47, n = Math.floor(room / .226) + 1;
+      const next = i + 1 < ways.length ? ways[i + 1].a : ways[0].a + 2 * PI, room = next - a - .47, n = Math.floor(room / .204) + 1, step = n > 1 ? Math.min(.222, room / (n - 1)) : 0;
       if (room > 0) for (let j = 0; j < n; j++) {
-        const b = a + .235 + (n > 1 ? room * j / (n - 1) : room / 2), r = SQUARE_R + 3.6, x = sx + Math.sin(b) * r, z = sz + Math.cos(b) * r, ry = b + PI, name = NAMES[made % NAMES.length];
+        const b = a + .235 + room / 2 + (j - (n - 1) / 2) * step, r = SQUARE_R + 3.6, x = sx + Math.sin(b) * r, z = sz + Math.cos(b) * r, ry = b + PI, name = NAMES[made % NAMES.length];
         build(k, x, z, ry, shopfront, 5.1, WALLS[made % WALLS.length], TILE[made * 2 % TILE.length], ['#34716b', '#8b4936', '#915271', '#3e6074', '#ac4732', '#6e7738'][made % 6], name);
+        // fill the wedge towards the next shop, so that the row is closed
+        if (j) { const m = b - step / 2, wide = step * (r + 3.2) - 7.9, fx = sx + Math.sin(m) * (r + .15), fz = sz + Math.cos(m) * (r + .15), y = level(x, z, 4) + .12, wall = WALLS[made % WALLS.length];
+          k.push(fx, y, fz, m + PI); k.box(STONE, 0, -3, 0, wide, 3.25, 6.1); k.box(wall, 0, .25, 0, wide, 3.3, 5.9); roof(k, 0, 3.5, 0, wide, 5.9, 1.85, { c: TILE[made * 2 % TILE.length], wall }); k.pop(); w.addBox(fx, fz, wide / 2, 2.95, m + PI, y - 3, y + 6); }
         used.push([x, z]); made++;
         const cafe = name === 'CAFÉ' || name === 'TEA ROOM'; if (cafe) cafes.push(b);
         spot(cafe ? 'cafe' : 'shop', ...at(x, z, ry, -2.9, 5.6), ry);
@@ -378,7 +401,7 @@ export function buildPlaces(U, scene) {
     { const [x, z] = map(618, 545), ry = Math.atan2(map(600, 540)[0] - x, map(600, 540)[1] - z); build(k, x, z, ry, OTHER.barn, 10); for (let i = 0; i < 9; i++) { const [a, b] = at(x, z, ry, -6.2 - (i % 3) * .5, 3 + (i / 3 | 0) * .2); k.box(WOOD[i % 3], a, Y(a, b) + (i / 3 | 0) * .3, b, .32, .28, 3.4, { r: [0, ry, 0] }); } w.reserve(x, z, 11); used.push([x, z]); spot('build', ...at(x, z, ry, 0, 6.6), ry); spot('build', ...at(x, z, ry, -4, 7.6), ry); }
     // village tree with a swing
     { const [x, z] = map(556, 470); w.reserve(x, z, 9); const y = Y(x, z); k.push(x, y, z); w.wishes.push(['oak', x, z, 1.35]); for (const s of [2.6, 4.8]) { k.beam(WOOD[1], [s, -.3, -.9], [s, 3.4, .4], .08); k.beam(WOOD[1], [s, -.3, 1.7], [s, 3.4, .4], .08); } k.beam(WOOD[1], [2.4, 3.4, .4], [5, 3.4, .4], .08); for (const s of [3.3, 4.1]) k.beam('#e9dcc0', [s, 3.4, .4], [s, .7, .4], .03, { n: 4 }); k.box(WOOD[0], 3.7, .62, .4, 1, .07, .35); for (let i = 0; i < 12; i++) k.add(orb(8), '#ffdf9a', Math.cos(i) * (2 + i % 4), 3.6 + Math.sin(i * 2) * .5, Math.sin(i) * (2 + i % 4), .1, .1, .1, { g: 1.4 }); k.pop(); w.addPole(x, z, 1.1, y, y + 6); used.push([x, z]); spot('sit', x - 3, z + 3, 2); }
-    out(k); const h = new Kit(), n = village(h, sx + 20, sz - 30, 225, 92, [], (x, z) => (w.matAt(x,z) === w.VILLAGE || Math.hypot(x-sx,z-sz) < 185 && w.matAt(x,z) === w.FARM) && Math.hypot(x - sx, z - sz) > SQUARE_R + 17 && !ahead(x, z), ['street','road'], true); out(h); spots.count = [n];
+    out(k); const h = new Kit(), n = village(h, sx + 20, sz - 30, 225, 150, [], (x, z) => (w.matAt(x,z) === w.VILLAGE || Math.hypot(x-sx,z-sz) < 185 && w.matAt(x,z) === w.FARM) && Math.hypot(x - sx, z - sz) > SQUARE_R + 17 && !ahead(x, z), ['street','road'], true); out(h); spots.count = [n];
     for (const [a, b] of [[51, 4.4], [53.5, 4.4]]) start.bikes.push([sx + a, sz + b, .4]); start.cars.push([...map(596, 536), 2.9], [...map(606, 500), .4]); }
   { const k = new Kit(); makeRoundabouts(k); out(k); }
   // ---------------------------------------------------------- the two smaller villages

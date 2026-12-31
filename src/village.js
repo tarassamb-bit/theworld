@@ -210,7 +210,7 @@ export function makeVillage({ at, solid, spot, bench, lamp, pot, solar, roof, pi
   }
   // a path to every door and flowers behind the garden walls; the streets keep their grassy edges
   function doorPaths(k, cx, cz, rad) {
-    for (const h of homes) if (Math.hypot(h.x - cx, h.z - cz) < rad + 60) { const s = place(h); w.pave([...s.p(0, -.6), ...s.p(0, 4.6)], .85); for (const e of [-1, 1]) flowerBed(k, s, e * 5, 1.9, 0, 4.6, .8); }
+    for (const h of homes) if (Math.hypot(h.x - cx, h.z - cz) < rad + 60) { const s = place(h); w.pave([...s.p(0, -.6), ...s.p(0, 4.6)], .85); for (const e of [-1, 1]) h.row ? flowerBed(k, s, e * 2.6, 1.9, 0, 2.1, .8) : flowerBed(k, s, e * 5, 1.9, 0, 4.6, .8); }
   }
   return { furnish, doorPaths, made, bunting };
 }
