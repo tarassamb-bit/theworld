@@ -1,4 +1,4 @@
-﻿// Everything people built: villages, harbor, sea walls, lighthouse, mine, villa, farms, bridges and the small adventures
+// Everything people built: villages, harbor, sea walls, lighthouse, mine, villa, farms, bridges and the small adventures
 import * as THREE from 'three';
 import * as w from './world.js';
 import { Kit, mesh, box, cyl, cone, ball, orb, dome, ring, lathe, slab, vault, prism, TEX } from './kit.js';
@@ -7,6 +7,7 @@ import { makeCenter, fountainWater } from './center.js';
 import { makeVillage } from './village.js';
 import { beachSet } from './beach.js';
 import { addSeawallSegment, addWatchtower, addLighthouseClassic, addLighthouseBay, makeLighthouseBeam } from './coast.js';
+import { buildMine } from './mine-scene.js';
 const { map, heightAt: Y, D } = w, PI = Math.PI;
 export const CART_START = [0, 5, .6];
 export const SQUARE = map(572, 512), SQUARE_R = 40;
@@ -550,170 +551,12 @@ export function buildPlaces(U, scene) {
 
 
 
-  // ---------------------------------------------------------- mine
-  {
-    const k=new Kit(), m=w.mine, {x,y,z,yaw:ry}=m;
-    const stone='#4a4042', woodD='#7a5d4a', woodL='#9c7a5a', rail='#3a3530', lantern='#ffd480';
-    const goldCol='#ffd700', coalCol='#1a1a1a';
-    w.reserve(x,z,25);
-    // Kit origin at surface (x, y, z). Local Y: 0=surface, negative=underground.
-    k.push(x,y,z,ry);
-    // ----- Surface: headframe over shaft (positive local Y)
-    const hf=1.5;
-    for (const sign of [-1,1]) {
-      k.box(woodD,sign*3.5,hf-1,0, .4,18,.4);                    // legs
-      k.box(woodD,0,hf+16,sign*3.5, 3.5,.4,.4);                 // top beams
-      k.box(woodD,sign*3.5,hf+8,0, .4,8,.4, {r:[0,0,sign*.35]}); // diagonal braces
-    }
-    k.cyl(METAL,0,hf+18.5,0, .6,1.5, {n:12});                  // sheave wheel
-    k.cyl(METAL,0,hf+17.5,0, .35,1, {n:12});
-    k.add(orb(8), lantern, 0, hf+19.5, 0, .8, .8, .8, {g:2});   // beacon light
-    // headframe roof
-    k.add(slab(7,7,.5,1,.1), '#2a2522', 0, hf+18, 0);
-    w.addPole(x,z, .15, y, y+20);
-    // ----- Shaft: vertical cylinder with ladder & platforms at each level
-    const shaftR=3, shaftDepth=80;
-    for (let d=0; d<=shaftDepth; d+=1.2) {                     // shaft lining (local Y = -d)
-      k.cyl(stone, 0, -d, 0, shaftR+.1, 1.2, {n:12, t:4});
-    }
-    for (let L of m.levels) {                                   // level stations
-      const fl = -L;                                           // local Y = -depth
-      k.cyl(stone, 0, fl-.2, 0, shaftR, .4, {n:12, t:4});     // station floor ring
-      // ladder rungs on shaft wall
-      for (let a=0; a<4; a++) {
-        const ang=a*1.57, ux=Math.cos(ang)*2.5, vz=Math.sin(ang)*2.5;
-        k.beam(woodD, [ux,fl+1.8,vz], [ux,fl-.2,vz], .08, {n:4});
-      }
-    }
-    // ----- Main drifts & cross-cuts on 4 levels
-    const driftW=m.driftW, driftH=m.driftH, xcutW=m.xcutW, xcutH=m.xcutH;
-    const chamberR=m.chamberR, chamberH=m.chamberH, step=m.timberStep;
-    // For each level
-    for (let li=0; li<m.levels.length; li++) {
-      const L=m.levels[li], fl = -L;                           // local Y = -depth
-      const flAbs = y + fl;                                    // absolute world Y
-      // --- Main haulage drift (E-W along mine axis)
-      const buildDrift = (u0,u1,v0,v1, halfW, halfH, name) => {
-        const len = v1-v0, mid = (v0+v1)/2;
-        // Floor (flat per level) at local Y = fl
-        k.add(box(), '#2d2824', 0, fl-.3, -mid, halfW*2, .6, len, {t:4});
-        // Ceiling at local Y = fl + halfH
-        k.add(box(), '#1e1a18', 0, fl+halfH+.3, -mid, halfW*2+.4, .6, len+.4, {t:4});
-        // Side walls
-        for (const sign of [-1,1]) {
-          k.box(stone, sign*(halfW+.3), fl-.5, -mid, .6, halfH+1, len, {t:4});
-          solid(x,z,ry, sign*(halfW+.3), -mid, .3, len/2, flAbs-.5, flAbs+halfH+.5);
-        }
-        // Timber sets every 'step' metres
-        for (let v=v0; v<=v1; v+=step) {
-          const h=fl;
-          for (const sign of [-1,1]) {
-            k.box(woodD, sign*(halfW-.2), h-.2, -v, .35, halfH+.4, .35);
-            k.beam(woodD, [sign*(halfW-.2), h+halfH-.3, -v], [sign*(halfW/2), h+halfH-.8, -v], .15, {n:4});
-            solid(x,z,ry, sign*(halfW-.2), -v, .18, .18, flAbs-.3, flAbs+halfH);
-          }
-          k.box(woodD, 0, h+halfH-.1, -v, halfW*1.8, .35, .35);
-          // Hanging lantern on center beam
-          k.cyl(DARK, 0, h+halfH-.5, -v, .05, .6);
-          k.cyl(DARK, 0, h+halfH-.55, -v, .25, .1);
-          k.add(orb(8), lantern, 0, h+halfH-.7, -v, .2, .25, .2, {g:2});
-          // Rails (two)
-          k.box(rail, -1.1, h+.05, -v, .2, .15, step);
-          k.box(rail,  1.1, h+.05, -v, .2, .15, step);
-          // Sleepers
-          for (let s=0; s<step; s+=.6) k.box(woodD, 0, h, -v-s, 2.5, .1, .6);
-        }
-        // Ore veins in walls (gold & coal)
-        for (let v=v0+5; v<v1; v+=15) {
-          const vein = (uOffset, vPos, side) => {
-            const c = side==='gold' ? goldCol : coalCol;
-            k.add(ball(1), c, uOffset, fl+1+R()*3, -vPos, .6+R()*.6, .4+R()*.4, .6+R()*.6, {t:5});
-            k.add(cone(5), c, uOffset, fl+1+R()*3, -vPos, .4, .8, .4, {r:[0,R(),R()],g:1.5});
-          };
-          vein(-halfW-.5, v, 'gold');
-          vein( halfW+.5, v, 'coal');
-          vein( halfW+.5, v, 'gold');
-          vein(-halfW-.5, v, 'coal');
-        }
-      };
-      // Main drift: 240m long, 8m half-width, 5m tall
-      buildDrift(-driftW, driftW, -120, 120, driftW, driftH, 'main');
-      // Cross-cuts (N-S) at stations
-      const stations = [-90,-60,-30,0,30,60,90];
-      for (const V of stations) {
-        // Cross-cut drift
-        buildDrift(-xcutW, xcutW, V-xcutW, V+xcutW, xcutW, xcutH, 'xcut');
-        // Chambers ("taverns") at ends of cross-cuts, both sides
-        for (const side of [-1,1]) {
-          const uc = side*(50+chamberR), vc = V;
-          const cx = uc, cz = -vc;
-          // Chamber floor at local Y = fl
-          k.add(box(), '#2d2824', cx, fl-.3, cz, chamberR*2, .6, chamberR*2, {t:4});
-          // Chamber ceiling (arched) at local Y = fl + chamberH
-          k.add(slab(chamberR*2+.4, chamberR*2+.4, 1, 1, .15), '#1e1a18', cx, fl+chamberH+.3, cz, 1,1,1,{t:4});
-          // Chamber walls
-          for (const sign of [-1,1]) {
-            k.box(stone, cx+sign*(chamberR+.3), fl-.5, cz, .6, chamberH+1, chamberR*2, {t:4});
-            k.box(stone, cx, fl-.5, cz+sign*(chamberR+.3), chamberR*2, chamberH+1, .6, {t:4});
-            solid(x,z,ry, cx+sign*(chamberR+.3), cz, .3, chamberR, flAbs-.5, flAbs+chamberH+.5);
-            solid(x,z,ry, cx, cz+sign*(chamberR+.3), chamberR, .3, flAbs-.5, flAbs+chamberH+.5);
-          }
-          // Timber posts in chamber corners
-          for (const sx of [-1,1]) for (const sz of [-1,1]) {
-            k.box(woodD, cx+sx*(chamberR-1), fl-.1, cz+sz*(chamberR-1), .4, chamberH+.2, .4);
-          }
-          // Chamber lanterns (4 corners + center)
-          for (const [lx, lz] of [[-4,-4],[4,-4],[-4,4],[4,4],[0,0]]) {
-            k.cyl(DARK, cx+lx, fl+chamberH-.5, cz+lz, .05, .6);
-            k.cyl(DARK, cx+lx, fl+chamberH-.55, cz+lz, .25, .1);
-            k.add(orb(8), lantern, cx+lx, fl+chamberH-.7, cz+lz, .2, .25, .2, {g:2});
-          }
-          // Rich ore veins in chamber walls
-          for (let ki=0; ki<4; ki++) {
-            const ang = ki*1.57 + R()*.3;
-            const vr = chamberR*.7;
-            const ux = cx + Math.cos(ang)*vr, vz = cz + Math.sin(ang)*vr;
-            const c = R()<.5 ? goldCol : coalCol;
-            k.add(ball(1), c, ux, fl+1+R()*5, vz, 1+R()*.8, .8+R()*.6, 1+R()*.8, {t:5});
-            k.add(cone(5), c, ux, fl+1+R()*5, vz, .8, 1.5, .8, {r:[0,R(),R()],g:2});
-          }
-          // Wooden crates & barrels in chamber (miner stash)
-          for (let i=0; i<6; i++) {
-            const ox = cx + (R()-.5)*8, oz = cz + (R()-.5)*8, oy = fl + (i%2)*.6;
-            k.box(woodD, ox, oy, oz, .6+.2*R(), .6+.2*R(), .6+.2*R());
-          }
-        }
-      }
-      // Shaft station platform at this level (already done in shaft loop)
-      // Add mine carts on main drift
-      for (let v=-100; v<=100; v+=40) {
-        if (R()<.5) continue;
-        const h=fl;
-        // Cart body
-        k.add(slab(1.5,2.2,.2,.9,.06), '#5b6472', 0, h+.54, -v);
-        for (const b of [-.6,.6]) for (const a of [-.62,.62])
-          k.add(cyl(10), DARK, a, h+.455, -v+b, .26, .12, .26, {r:[0,0,PI/2]});
-        // Ore load
-        for (let i=0;i<9;i++) k.add(ball(0), i%3?stone:goldCol, (i%3-1)*.44, h+1.48, -v+(Math.floor(i/3)-1)*.65, .28,.28,.28);
-        solid(x,z,ry, 0, -v, .75, 1.1, flAbs, flAbs+1.6);
-      }
-    }
-    // ----- Surface buildings at shaft collar: shed, ore bin, blacksmith
-    k.push(0,0,8,.9); OTHER.shed(k,'#e2d3bb',TILE[3],'#74875a'); k.pop();
-    solid(x,z,ry,0,8,3.8,3.8,y-1,y+5);
-    // Ore bin
-    k.push(-8,0,6,0); k.box(woodD,0,0,0,4,6,4); k.add(slab(4.4,4.4,1,.5,.1), '#2a2522', 0, 3, 0); k.pop();
-    solid(x,z,ry,-8,6,2,2,y,y+6);
-    // Blacksmith forge
-    k.push(8,0,6,0); k.box(stone,0,-.5,0,3,1,3); k.add(slab(3,3,.5,.3,.1), '#e2725b', 0, .5, 0); k.pop();
-    solid(x,z,ry,8,6,1.5,1.5,y-1,y+2);
-    // Wood pile
-    for (let i=0;i<8;i++) k.box(woodD, 10+i%4*1.15, Math.floor(i/4), 6, 1,1,1);
-    solid(x,z,ry, 11.2, 6, 2.25, .5, y, y+2);
-    // Reserve the area
-    for (const [a,b] of [[2.6,6],[-3,9],[3,12]]) spot('mine',...at(x,z,ry,a,b),ry);
-    out(k); start.cars.push([...map(238.6,613.6),2]);
+  w.reserve(w.mine.x, w.mine.z, 25);
+  const mineScene = buildMine(group, U);
+  for (const [u, v] of [[-8, -8], [9, -10], [12, -6]]) {
+    spot('mine', ...w.mine.at(u, v), w.mine.yaw);
   }
+  start.cars.push([...map(238.6, 613.6), 2]);
   // ---------------------------------------------------------- your villa
   { const k = new Kit(), [x, z] = map(402, 746), h = level(x, z, 18) + .5; w.reserve(x, z, 24); spots.villa = [{ x, z, y: h }]; k.push(x, h, z);
     k.add(slab(36, 30, 6, 6, .15), '#eadfcb', 0, -5.95, 2); // terrace
@@ -839,5 +682,5 @@ export function buildPlaces(U, scene) {
   // a cart whose spot ended up against a wall moves to the nearest clear ground
   const tight = (x, z) => w.near(x, z, 2.6) || w.collide({ x, z, y: Y(x, z) + .1 }, 1.3, 1.6);
   for (const c of start.cars) if (w.collide({ x: c[0], z: c[1], y: Y(c[0], c[1]) + .1 }, 1.3, 1.6)) search: for (let r = 2; r < 24; r += 1.5) for (let i = 0; i < 16; i++) { const x = c[0] + Math.sin(i * PI / 8) * r, z = c[1] + Math.cos(i * PI / 8) * r; if (!tight(x, z) && Math.abs(Y(x + 2, z) - Y(x - 2, z)) + Math.abs(Y(x, z + 2) - Y(x, z - 2)) < 1.2) { c[0] = x; c[1] = z; break search; } }
-  return { group, homes, spots, civic: life.made, start, lamps: lampsAt, update(dt, t) { for (const [m, a, v] of spin) a === 'wave' ? m.rotation.y = .5 + Math.sin(t * 1.7) * .25 : m.rotation[a] += v * dt; } };
+  return { group, homes, spots, civic: life.made, start, mineScene, lamps: lampsAt, update(dt, t) { for (const [m, a, v] of spin) a === 'wave' ? m.rotation.y = .5 + Math.sin(t * 1.7) * .25 : m.rotation[a] += v * dt; } };
 }

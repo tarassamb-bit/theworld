@@ -82,14 +82,14 @@ export function makeBuses(scene, U, me, cam, crowd, life) {
     bus.s = bus.stops[0].i;
     return bus;
   });
-  let ride = null, aisle = 0, seat = 0, requested = false, previousYaw = 0, first;
+  let ride = null, aisle = 0, seat = 0, requested = false, previousYaw = 0, first, pitch0 = 0;
   const next = b => b.stops[(b.index+1)%b.stops.length];
   const distance = (x,z) => Math.hypot(me.pos.x-x,me.pos.z-z);
   const nearby = () => me.mode === 'walk' && buses.find(b => b.wait > 0 && distance(b.g.position.x,b.g.position.z)<5 && Math.abs(me.pos.y-b.g.position.y)<3);
   function leave() {
     const {sx,sz,yaw} = ride.stops[ride.index];
     me.goto(sx+Math.sin(yaw)*1.4,sz+Math.cos(yaw)*1.4,yaw);
-    me.cam.first = first;
+    me.cam.first = first; me.cam.pitch = pitch0;
     ride = null;
   }
   function use() {
@@ -100,7 +100,7 @@ export function makeBuses(scene, U, me, cam, crowd, life) {
     }
     const b = nearby();
     if (!b) return false;
-    ride = b; first = me.cam.first; me.cam.first = true;
+    ride = b; first = me.cam.first; me.cam.first = true; pitch0 = me.cam.pitch;
     me.vel.set(0,0,0); me.speed = 0; me.cam.pitch = .05;
     me.cam.yaw = previousYaw = b.yaw;
     aisle = 1.8; seat = 0; requested = false;

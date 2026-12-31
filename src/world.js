@@ -1,6 +1,7 @@
 // The land: decodes the baked map and answers "how high / what kind of ground / is there water here?"
 import * as THREE from 'three';
 import { DATA, HEIGHTS, AUX } from './world-data.js';
+import { MINE } from './mine.js';
 
 export const D = DATA, NX = D.nx, NZ = D.nz, CELL = D.cell;
 export const X0 = -(NX - 1) / 2 * CELL, Z0 = -(NZ - 1) / 2 * CELL;
@@ -20,72 +21,10 @@ async function inflate(b64) {
   const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < a.length; i++) a[i] = bin.charCodeAt(i);
   return new Uint8Array(await new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
 }
-// A realistic gold & coal mine: headframe, vertical shaft, 4 levels of wide
-// timbered drifts with rails, lanterns, ore veins and big chambers.
-const [mx,mz] = map(236,607);
-export const mine = {
-  x:mx, z:mz, yaw:.15, y:0,
-  levels: [20, 40, 60, 80],
-  shaftR: 3,
-  driftW: 8,
-  driftH: 5,
-  xcutW: 6,
-  xcutH: 5,
-  chamberR: 8,
-  chamberH: 8,
-  timberStep: 3,
-  levelDepth(lv) { return lv; },                    // depth of level floor
-  levelFloor(lv) { return this.y - lv; },          // absolute Y of level floor
-  toLocal(x,z,y) {
-    const u = (x-mx)*Math.cos(this.yaw)-(z-mz)*Math.sin(this.yaw);
-    const v = (mx-x)*Math.sin(this.yaw)+(mz-z)*Math.cos(this.yaw);
-    const w = this.y - y;
-    return { u, v, w };
-  },
-  toWorld(u,v,w) {
-    return [ this.x+u*Math.cos(this.yaw)-v*Math.sin(this.yaw),
-             this.z-u*Math.sin(this.yaw)-v*Math.cos(this.yaw),
-             this.y-w ];
-  },
-  // All checks in DEPTH coordinates (w = depth below surface)
-  inShaft(u,v,w) { return u*u+v*v < this.shaftR*this.shaftR && w >= 0 && w <= this.levels[3] + this.driftH; },
-  inDrift(u,v,w,L) {
-    const top = L - this.driftH - .5, bot = L + .5;
-    return w >= top && w <= bot && Math.abs(u) <= this.driftW && v >= -120 && v <= 120;
-  },
-  inXcut(u,v,w,L,V) {
-    const top = L - this.xcutH - .5, bot = L + .5;
-    return w >= top && w <= bot && Math.abs(v-V) <= this.xcutW && Math.abs(u) <= 50;
-  },
-  inChamber(u,v,w,L,V,S) {
-    const top = L - this.chamberH - .5, bot = L + .5;
-    const uc = S*(50+this.chamberR), vc = V;
-    return w >= top && w <= bot && Math.abs(u-uc) <= this.chamberR && Math.abs(v-vc) <= this.chamberR;
-  },
-  floorAt(u,v,w) {
-    // Shaft: return the level floor at or just below w
-    if (u*u+v*v < this.shaftR*this.shaftR) {
-      for (let i=this.levels.length-1; i>=0; i--) {
-        const L = this.levels[i];
-        if (w >= L - this.driftH - .5) return this.levelFloor(L);
-      }
-      return this.levelFloor(0);
-    }
-    // Drifts, cross-cuts, chambers
-    for (let li=0; li<this.levels.length; li++) {
-      const L = this.levels[li];
-      if (this.inDrift(u,v,w,L) || this.inXcut(u,v,w,L,0) ||
-          [30,60,90,-30,-60,-90].some(V=>this.inXcut(u,v,w,L,V)) ||
-          [30,60,90,-30,-60,-90].some(V=>this.inChamber(u,v,w,L,V,-1) || this.inChamber(u,v,w,L,V,1))) {
-        return this.levelFloor(L);
-      }
-    }
-    return null;
-  },
-  depth(x,z) { return (mx-x)*Math.sin(this.yaw)+(mz-z)*Math.cos(this.yaw); },
-  side(x,z)  { return (x-mx)*Math.cos(this.yaw)-(z-mz)*Math.sin(this.yaw); },
-  at(lx,lv) { return [this.x+lx*Math.cos(this.yaw)-lv*Math.sin(this.yaw), this.z-lx*Math.sin(this.yaw)-lv*Math.cos(this.yaw)]; },
-};
+export const mine = { ...MINE, levelFloor: lv => MINE.y - lv,
+  depth: (x,z) => MINE.toLocal(x,z,MINE.y).v,
+  side: (x,z) => MINE.toLocal(x,z,MINE.y).u,
+  at: (u,v) => { const p=MINE.toWorld(u,v,0); return [p[0],p[2]]; } };
 // Vein seeding runs after mine.y is known (in levelMineYard)
 let veinsSeeded = false;
 function seedVeins() {
@@ -94,47 +33,87 @@ function seedVeins() {
   const rngV = rng(20250714);
   mine.goldVeins = [];
   mine.coalVeins = [];
-  for (let li=0; li<mine.levels.length; li++) {
-    const L = mine.levels[li], fl = mine.levelFloor(L);
-    for (let v=-105; v<=105; v+=15) {
-      if (rngV() < .6) mine.goldVeins.push({ u: -mine.driftW-.5, v, w: fl+1+rngV()*3, size: .8+rngV()*.7, ore: 'gold' });
-      if (rngV() < .6) mine.coalVeins.push({ u:  mine.driftW+.5, v, w: fl+1+rngV()*3, size: .8+rngV()*.7, ore: 'coal' });
-      if (rngV() < .6) mine.goldVeins.push({ u:  mine.driftW+.5, v, w: fl+1+rngV()*3, size: .8+rngV()*.7, ore: 'gold' });
-      if (rngV() < .6) mine.coalVeins.push({ u: -mine.driftW-.5, v, w: fl+1+rngV()*3, size: .8+rngV()*.7, ore: 'coal' });
-    }
-    for (const V of [30,60,90,-30,-60,-90]) {
-      for (let u=-45; u<=45; u+=12) {
-        if (rngV() < .5) mine.goldVeins.push({ u, v: V-mine.xcutW-.5, w: fl+1+rngV()*3, size: .6+rngV()*.5, ore: 'gold' });
-        if (rngV() < .5) mine.coalVeins.push({ u, v: V+mine.xcutW+.5, w: fl+1+rngV()*3, size: .6+rngV()*.5, ore: 'coal' });
-      }
-    }
-    for (const V of [30,60,90,-30,-60,-90]) for (const S of [-1,1]) {
-      const uc = S*(50+mine.chamberR);
-      for (let k=0; k<4; k++) {
-        const u = uc + S*(rngV()-0.5)*10, v = V + (rngV()-0.5)*10;
-        if (rngV() < .7) mine.goldVeins.push({ u, v, w: fl+1+rngV()*5, size: 1+rngV()*.8, ore: 'gold' });
-        if (rngV() < .7) mine.coalVeins.push({ u, v, w: fl+1+rngV()*5, size: 1+rngV()*.8, ore: 'coal' });
-      }
-    }
+  for (const level of mine.levels) for (const v of [36, 64, 96, 112]) for (const u of [-5.7, 5.7]) {
+    const fl = mine.levelFloor(level);
+    mine.goldVeins.push({u, v, y:fl+1.6+rngV()*1.8, size:.9+rngV()*.5, ore:'gold'});
+    mine.coalVeins.push({u:-u, v, y:fl+1.2+rngV()*2.2, size:.9+rngV()*.5, ore:'coal'});
   }
   mine.allVeins = [...mine.goldVeins, ...mine.coalVeins];
 }
 export function mineFloor(x,z,y) {
-  const d=mine.depth(x,z);
-  if (d < -10 || d > 130) return null;
-  const u=mine.side(x,z);
-  const { w } = mine.toLocal(x,z,y);
-  const fl = mine.floorAt(u, d, w);
-  if (fl === null) return null;
-  const inShaft = u*u+d*d < mine.shaftR*mine.shaftR;
-  const maxH = inShaft ? 6 : 5.5;
-  if (y >= fl + maxH) return null;
-  return fl;
+  const { u, v, depth } = mine.toLocal(x,z,y);
+  const floor = mine.floorAt(u,v,depth);
+  return floor === null ? null : mine.y - floor.floorDepth;
+}
+export function mineCollision(p, previous, radius=.4, tall=1.8) {
+  const wasInside=mine.containsBody(previous.x,previous.y,previous.z,radius,tall), isInside=mine.containsBody(p.x,p.y,p.z,radius,tall);
+  if (wasInside===isInside) return false;
+  const a=mine.toLocal(previous.x,previous.z,previous.y), b=mine.toLocal(p.x,p.z,p.y);
+  // The portal is the only boundary where the player may cross the mine shell.
+  const inMouth=Math.abs(a.u)<=5-radius && Math.abs(b.u)<=5-radius;
+  if (inMouth && wasInside && a.v>=-.5 && a.v<=8 && b.v<a.v && b.v<=.5) return false;
+  if (inMouth && !wasInside && a.v<=.5 && b.v>a.v && b.v<=8) return false;
+  p.x=previous.x; p.y=previous.y; p.z=previous.z;
+  return true;
+}
+export function validateMine() {
+  const terrain={samples:0,failures:[],minimumClearance:Infinity};
+  const roof=(u,v,depth,part)=>{
+    if(v<=7.2)return;
+    const [x,,z]=mine.toWorld(u,v,depth), y=mine.y-depth+mine.height, clearance=heightAt(x,z)-y;
+    terrain.samples++; terrain.minimumClearance=Math.min(terrain.minimumClearance,clearance);
+    if(clearance<3) terrain.failures.push({u,v,depth,part,clearance});
+  };
+  for(let v=7.5;v<=30;v+=.5) for(let u=-6;u<=6;u+=.5) roof(u,v,v*20/30,'entry');
+  for(const L of mine.levels) {
+    const first=L===20?30:0;
+    for(let v=first;v<=120;v+=1) for(let u=-6;u<=6;u+=1) roof(u,v,L,'haulage');
+    for(const s of mine.stations) {
+      for(let v=s-6;v<=s+6;v+=1) for(let u=-62;u<=62;u+=1) roof(u,v,L,'crosscut');
+      for(let u=-72;u<=72;u+=1) for(let v=s-10;v<=s+10;v+=1) roof(u,v,L,'chamber');
+    }
+  }
+  for(let i=0;i<3;i++) { const L=mine.levels[i], station=32+i*32;
+    for(let u=5;u<=39;u+=.5) for(let v=station-3;v<=station+3;v+=.5) roof(u,v,L+(u-5)/34*20,'ramp');
+  }
+  const collisions={tested:0,failures:[],highSpeedStops:[]};
+  const reject=(label,level,from,to)=>{
+    const previous={x:from[0],y:from[1]+.2,z:from[2]}, p={x:to[0],y:to[1]+.2,z:to[2]};
+    const hit=mineCollision(p,previous,.4,1.8); collisions.tested++;
+    if(!hit)collisions.failures.push({label,level});
+  };
+  for(const L of mine.levels) {
+    const v=L===20?88:82, floor=mine.y-L, from=mine.toWorld(0,v,L);
+    reject('walk-side-wall',L,from,mine.toWorld(9,v,L));
+    reject('walk-cross-wall',L,mine.toWorld(40,64,L),mine.toWorld(40,74,L));
+    reject('walk-floor',L,from,mine.toWorld(0,v,L+.8));
+    reject('walk-ceiling',L,from,mine.toWorld(0,v,L-3));
+    for(const sign of [-1,1]) {
+      let p={x:from[0],y:floor+.2,z:from[2]}, blocked=false;
+      for(let d=0;d<65;d+=.3) { const prev={...p}, q=mine.toWorld(sign*(d+.3),v,L); p={x:q[0],y:floor+.2,z:q[2]}; if(mineCollision(p,prev,.4,1.8)){blocked=true;break;} }
+      collisions.tested++; collisions.highSpeedStops.push({level:L,sign,blocked,u:mine.toLocal(p.x,p.z,p.y).u});
+      if(!blocked)collisions.failures.push({label:'fly-130m/s-side-wall',level:L,sign});
+    }
+    for(const sign of [-1,1]) {
+      let p={x:from[0],y:floor+.2,z:from[2]}, blocked=false;
+      for(let d=0;d<65;d+=.3) { const prev={...p}; p={x:from[0],y:floor+.2+sign*(d+.3),z:from[2]}; if(mineCollision(p,prev,.4,1.8)){blocked=true;break;} }
+      collisions.tested++; collisions.highSpeedStops.push({level:L,axis:'y',sign,blocked,y:p.y});
+      if(!blocked)collisions.failures.push({label:'fly-130m/s-floor-ceiling',level:L,sign});
+    }
+  }
+  const boundary=(label,from,to,expectedBlocked)=>{
+    const previous={x:from[0],y:from[1],z:from[2]}, p={x:to[0],y:to[1],z:to[2]};
+    const blocked=mineCollision(p,previous,.4,1.8); collisions.tested++;
+    if(blocked!==expectedBlocked)collisions.failures.push({label,blocked,expectedBlocked});
+  };
+  boundary('enter-through-portal',mine.toWorld(0,-.2,0),mine.toWorld(0,.2,0),false);
+  boundary('exit-through-portal',mine.toWorld(0,.2,0),mine.toWorld(0,-.2,0),false);
+  boundary('enter-through-rock',mine.toWorld(10,82,20),mine.toWorld(5.5,82,20),true);
+  return {terrain,collisions};
 }
 function levelMineYard() {
-  mine.y=heightAt(mx,mz);
   seedVeins();
-  for (let z=Math.floor((mz-12)/CELL)*CELL;z<mz+28;z+=CELL) for (let x=Math.floor((mx-28)/CELL)*CELL;x<mx+28;x+=CELL) {
+  for (let z=Math.floor((mine.z-12)/CELL)*CELL;z<mine.z+28;z+=CELL) for (let x=Math.floor((mine.x-28)/CELL)*CELL;x<mine.x+28;x+=CELL) {
     const d=mine.depth(x,z), side=Math.abs(mine.side(x,z)), k=cell(x,z);
     const blend=Math.max(smooth(14,22,side),smooth(16,24,-d),smooth(3,10,d));
     H[k]=lerp(mine.y,H[k],blend);

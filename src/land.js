@@ -22,11 +22,11 @@ vec3 rockSide(float l,vec3 q,vec3 dx,vec3 dy,vec3 bw,float s,out vec3 nn){ vec3 
  if(bw.y>.05){ vec3 u=vec3(q.xz*s,l); vec2 a=dx.xz*s,b=dy.xz*s; c+=textureGrad(tG,u,a,b).rgb*bw.y; t=textureGrad(tGN,u,a,b).rgb*2.-1.; nn+=vec3(t.x,0.,t.y)*bw.y; }
  return c; }`).replace('#include <color_fragment>', `
  vec2 p=vW.xz; vec3 Dx=dFdx(vW), Dy=dFdy(vW); vec2 dx=Dx.xz, dy=Dy.xz; float dist=distance(cameraPosition,vW), nearF=1.-smoothstep(70.,380.,dist);
- // Cut the entrance only where the terrain intersects the tunnel lining.
+ // A small portal opening, with no terrain strip behind the hillside.
  vec2 mouth=p-vec2(${mine.x},${mine.z});
- vec2 axis=vec2(${Math.sin(mine.yaw)},${Math.cos(mine.yaw)});
- float tunnel=-dot(mouth,axis);
- if(tunnel>0. && tunnel<32. && abs(dot(mouth,vec2(axis.y,-axis.x)))<3.52 && vW.y<${mine.y+5.8}) discard;
+ float u=dot(mouth,vec2(${Math.cos(mine.yaw)},${-Math.sin(mine.yaw)}));
+ float v=-dot(mouth,vec2(${Math.sin(mine.yaw)},${Math.cos(mine.yaw)}));
+ if(abs(u)<6.08 && v>0. && v<8. && vW.y<${mine.y+5.2}) discard;
  vec2 uv=((p-ORG)/${CELL}.+.5)/GRID; vec4 nt=texture2D(tN,uv); vec2 nx=nt.xy*2.-1.; vec3 sn=normalize(vec3(nx.x,sqrt(max(.02,1.-dot(nx,nx))),nx.y));
  float n1=fbm(p*.021), n2=vn(p*.13), n3=mix(.5,vn(p*.9),nearF), slope=1.-sn.y;
  vec2 wuv=uv+(vec2(vn(p*.045),vn(p*.045+40.))-.5)*30./${CELL}./GRID;
@@ -71,10 +71,15 @@ vec3 rockSide(float l,vec3 q,vec3 dx,vec3 dy,vec3 bw,float s,out vec3 nn){ vec3 
   vec3 dry=mix(C(152.,120.,74.),C(198.,164.,106.),.5+.5*n3);
   col=mix(col,col*mix(vec3(1.09,1.03,.90),vec3(1.25,1.12,.88),dune),sandW*.6);
   col=mix(col,dry*(.9+.16*n2)*(.86+.28*nearF),sandW*.13);
-  col=mix(col,col*vec3(.61,.55,.49),wet*sandW*.72);
+  // very fine grain, only near the camera (gone by ~12 m)
+  float fine=vn(p*23.+tn.xz*7.)*.05+vn(p*57.)*.025-.0375;
+  fine*=1.-smoothstep(3.,12.,dist);
+  col*=1.+fine*sandW;
+  col=mix(col,col*vec3(.55,.49,.44),wet*sandW*.72);
   float spark=pow(vn(p*47.+tn.xz*3.),9.)*dune;
   col+=vec3(1.,.92,.72)*spark*sandW*.55;
-  tn.xz+=vec2(cos(ph),cos(vW.x*.32-vW.z*1.05+n2*5.+.5)*.55)*sandW*.62*nearF;
+  // wet sand is smoother: the ripple normal nearly dies in the damp band
+  tn.xz+=vec2(cos(ph),cos(vW.x*.32-vW.z*1.05+n2*5.+.5)*.55)*sandW*.62*nearF*(1.-wet*.8);
  }
  col*=mix(1.,.45,smoothstep(.0,.8,can)*(1.-.62*nearF)); col*=mix(1.,.72,shore*smoothstep(1.3,.1,vW.y)*step(.0,vW.y));
  if(vW.y<.1){ vec3 bed=mix(col*.8,C(58.,84.,60.),smoothstep(.5,.72,fbm(p*.03+9.))*smoothstep(-1.,-5.,vW.y)); col=bed*mix(1.,.40,smoothstep(-3.,-28.,vW.y)); }

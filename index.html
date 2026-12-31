@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -29,7 +29,7 @@ h1{margin:0;font-size:clamp(56px,10vw,136px);line-height:.88;font-weight:800;let
 #info{color:#fff;font-weight:600;text-align:right;text-shadow:0 1px 5px rgba(12,40,66,.85)}#coords{font-size:14px;font-variant-numeric:tabular-nums;margin-top:4px}#clock{font-size:22px;font-weight:800;line-height:1}
 #row{display:flex;gap:8px}
 #prompt{position:absolute;left:50%;bottom:calc(26px + 4vh);transform:translateX(-50%);font-size:19px;white-space:pre}
-#toast{position:absolute;left:50%;top:9vh;transform:translate(-50%,-8px);font-size:clamp(28px,4.4vw,46px);font-weight:800;color:#fff;text-shadow:0 .04em 0 #17324a,0 2px 14px rgba(12,40,66,.6);opacity:0;transition:.4s;white-space:nowrap}#toast.on{opacity:1;transform:translate(-50%,0)}
+#toast{position:absolute;left:50%;top:max(9vh,84px);transform:translate(-50%,-8px);font-size:clamp(28px,4.4vw,46px);font-weight:800;color:#fff;text-shadow:0 .04em 0 #17324a,0 2px 14px rgba(12,40,66,.6);opacity:0;transition:.4s;white-space:normal;width:max-content;max-width:calc(100vw - 320px);text-align:center}#toast.on{opacity:1;transform:translate(-50%,0)}
 #help{position:absolute;left:16px;bottom:16px;background:rgba(23,50,74,.78);color:#fff;border-radius:16px;padding:12px 16px;display:grid;grid-template-columns:auto auto;gap:1px 14px;font-size:15px;transition:opacity .8s}#help b{font-weight:800}#help.off{opacity:0}
 #talk{position:absolute;left:50%;bottom:calc(92px + 4vh);transform:translateX(-50%);width:min(480px,calc(100vw - 32px));background:var(--paper);border-radius:20px;padding:13px 20px 15px}#talk b{font-size:21px;font-weight:800;margin-right:9px}#job{color:#7a5a24;font-size:15px}#line{font-size:18px;line-height:1.3}
 .name{position:absolute;left:0;top:0;display:none;background:rgba(23,50,74,.8);color:#fff;font-size:14px;font-weight:600;line-height:1;padding:5px 10px 4px;border-radius:10px;will-change:transform}
@@ -43,8 +43,8 @@ h1{margin:0;font-size:clamp(56px,10vw,136px);line-height:.88;font-weight:800;let
 #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}#flash.on{animation:fl .45s}@keyframes fl{from{opacity:.9}to{opacity:0}}
 #pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:12px}.pic{position:relative;display:block;border-radius:14px;overflow:hidden;color:var(--ink)}.pic img{display:block;width:100%}.pic span{position:absolute;right:9px;bottom:9px;background:var(--paper);border-radius:10px;padding:5px 12px 4px;font-weight:600}
 #start{display:flex;gap:12px;flex-wrap:wrap}#go2{font-size:23px;padding:14px 28px;border-radius:20px}body:not(.ready) #go2{display:none}
-@media(max-width:700px){#now{max-width:calc(100vw - 150px);flex-direction:column;align-items:flex-start;gap:6px;padding:9px 13px}#nowt{font-size:16px}#watch{flex-direction:column;align-items:stretch;gap:9px;padding:12px}#watch div{justify-content:center}#watch button{padding:8px 11px}#cam{padding:11px;gap:9px}#cam input{width:92px}}
-@media(max-width:600px){#toast{top:250px}#row{flex-wrap:wrap;justify-content:flex-end;max-width:180px}}
+@media(max-width:700px){#now{max-width:calc(100vw - 160px);flex-direction:column;align-items:flex-start;gap:6px;padding:9px 13px}#nowt{font-size:16px}#watch{flex-direction:column;align-items:stretch;gap:9px;padding:12px}#watch div{justify-content:center}#watch button{padding:8px 11px}#cam{padding:11px;gap:9px}#cam input{width:92px}}
+@media(max-width:600px){#toast{top:250px;max-width:calc(100vw - 32px)}#row{flex-wrap:wrap;justify-content:flex-end;max-width:180px}}
 #touch{display:none;position:absolute;right:14px;bottom:26px;grid-template-columns:repeat(2,68px);gap:10px}#touch button{height:68px;padding:0;border-radius:50%;background:rgba(255,248,234,.88)}#touch button[aria-pressed=true]{background:var(--ink)}#bdown{visibility:hidden}.fly #bdown{visibility:visible}
 @media(pointer:coarse){#help{display:none}#touch{display:grid}#mini{width:104px;height:104px}#prompt{bottom:200px}#talk{bottom:262px}}
 .panel{position:fixed;inset:0;display:grid;place-items:center;background:rgba(12,40,66,.55);padding:14px;overflow:auto}
@@ -61,25 +61,30 @@ h1{margin:0;font-size:clamp(56px,10vw,136px);line-height:.88;font-weight:800;let
   "imports": {
     "three": "./vendor/three.module.js",
     "./src/assets.js": "./src/assets.js?v=60b942abb499",
-    "./src/buses.js": "./src/buses.js?v=614cd037567c",
+    "./src/buses.js": "./src/buses.js?v=20261231bus1",
     "./src/center.js": "./src/center.js?v=e0f7c0ed9dfd",
     "./src/kit.js": "./src/kit.js?v=a617f0bf8a81",
-    "./src/land.js": "./src/land.js?v=5b300607a051",
+    "./src/land.js": "./src/land.js?v=a93a2b2",
     "./src/life.js": "./src/life.js?v=b4dfb03c5955",
+    "./src/mine-scene.js": "./src/mine-scene.js?v=gallery03",
+    "./src/mine-cart.js": "./src/mine-cart.js?v=gallery02",
+    "./src/mine-veins.js": "./src/mine-veins.js?v=gallery02",
+    "./src/mine.js": "./src/mine.js?v=mine20261231g",
     "./src/nature.js": "./src/nature.js?v=c946b47b58a9",
-    "./src/people.js": "./src/people.js?v=f05ec60aa2fa",
-    "./src/places.js": "./src/places.js?v=68c4753da0a1",
-    "./src/player.js": "./src/player.js?v=controls-20261231c",
+    "./src/people.js": "./src/people.js?v=b91ce2f4a607",
+    "./src/mine-props.js": "./src/mine-props.js?v=gallery02",
+    "./src/places.js": "./src/places.js?v=gallery02",
+    "./src/player.js": "./src/player.js?v=gallery04",
     "./src/post.js": "./src/post.js?v=a029a9d4ec02",
     "./src/roundabouts.js": "./src/roundabouts.js?v=5c04e0b6ef17",
     "./src/show.js": "./src/show.js?v=19de4291cc7c",
     "./src/sky.js": "./src/sky.js?v=5e6f7a8b9c0d",
-    "./src/sound.js": "./src/sound.js?v=e90b0efe6cdc",
+    "./src/sound.js": "./src/sound.js?v=20261231sound9",
     "./src/village.js": "./src/village.js?v=12608b790ad7",
     "./src/water.js": "./src/water.js?v=18fc2f49b6a0",
     "./src/world-data.js": "./src/world-data.js?v=e0014cb101a4",
-    "./src/world.js": "./src/world.js?v=8ab9d2217329",
-    "./src/sand.js": "./src/sand.js?v=141b3932fef3",
+    "./src/world.js": "./src/world.js?v=mine20261231f",
+    "./src/sand.js": "./src/sand.js?v=55d846b",
     "./src/beach.js": "./src/beach.js?v=1730000701",
     "./src/boats.js": "./src/boats.js?v=1730000702",
     "./src/coast.js": "./src/coast.js?v=1730000703"
@@ -116,6 +121,6 @@ h1{margin:0;font-size:clamp(56px,10vw,136px);line-height:.88;font-weight:800;let
   <div class="set"><span>Picture quality</span><div id="q"></div><small id="fps"></small></div>
   <div class="set"><span>Controls</span><div id="keys" style="display:grid"><b>W A S D</b><i>Move and drive</i><b>Mouse</b><i>Look, scroll to zoom</i><b>Shift</b><i>Run, or go faster</i><b>Space</b><i>Jump, or fly up</i><b>Ctrl or Q</b><i>Fly down</i><b>F</b><i>Fly or land</i><b>E</b><i>Talk, drive, get out</i><b>C</b><i>See through your eyes</i><b>M</b><i>Map</i><b>V</b><i>Watch people</i><b>P</b><i>Photo camera, stops time</i></div></div>
 </div></div>
-<script type="module" src="./src/main.js?v=controls-20261231c"></script>
+<script type="module" src="./src/main.js?v=gallery02"></script>
 </body>
 </html>

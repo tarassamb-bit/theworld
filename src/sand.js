@@ -63,13 +63,29 @@ function makeFootTex() {
   });
 }
 // Tread runs edge to edge, so a mark is as wide as the ribbon that carries it. It repeats lengthwise.
+// The outer 12 % of the decal fades out so the mark melts into the sand, and a slightly lighter
+// raised rim sits just beside the dark groove, so the wheel looks pressed in rather than painted on.
 function makeTireTex() {
   const t = canvasTex(64, 64, (g, Wd, H) => {
     g.clearRect(0, 0, Wd, H);
-    g.fillStyle = 'rgba(62,45,27,.42)'; g.fillRect(0, 0, Wd, H);
-    g.fillStyle = 'rgba(44,31,18,.34)'; g.fillRect(0, 0, 6, H); g.fillRect(Wd - 6, 0, 6, H);
+    g.fillStyle = 'rgba(62,45,27,.44)'; g.fillRect(0, 0, Wd, H);
+    const rim = g.createLinearGradient(0, 0, Wd, 0);
+    rim.addColorStop(0, 'rgba(224,204,158,.52)');
+    rim.addColorStop(.13, 'rgba(224,204,158,.44)');
+    rim.addColorStop(.22, 'rgba(224,204,158,0)');
+    rim.addColorStop(.78, 'rgba(224,204,158,0)');
+    rim.addColorStop(.87, 'rgba(224,204,158,.44)');
+    rim.addColorStop(1, 'rgba(224,204,158,.52)');
+    g.fillStyle = rim; g.fillRect(0, 0, Wd, H);
     g.strokeStyle = 'rgba(34,24,14,.42)'; g.lineWidth = 8;
     for (let i = -1; i < 4; i++) { const y = (i + .5) * H / 2; g.beginPath(); g.moveTo(0, y - 9); g.lineTo(Wd * .5, y + 9); g.lineTo(Wd, y - 9); g.stroke(); }
+    g.globalCompositeOperation = 'destination-in';
+    const mask = g.createLinearGradient(0, 0, Wd, 0);
+    mask.addColorStop(0, 'rgba(255,255,255,0)');
+    mask.addColorStop(.12, 'rgba(255,255,255,1)');
+    mask.addColorStop(.88, 'rgba(255,255,255,1)');
+    mask.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = mask; g.fillRect(0, 0, Wd, H);
   });
   t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
   return t;
