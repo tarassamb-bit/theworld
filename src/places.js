@@ -7,6 +7,7 @@ import { makeCenter, fountainWater } from './center.js';
 import { makeVillage } from './village.js';
 import { beachSet } from './beach.js';
 import { addSeawallSegment, addWatchtower, addLighthouseClassic, addLighthouseBay, makeLighthouseBeam } from './coast.js';
+import { timberSet, lantern as mineLantern, rails as mineRails, materials as mineMaterials } from './mine-props.js';
 const { map, heightAt: Y, D } = w, PI = Math.PI;
 export const CART_START = [0, 5, .6];
 export const SQUARE = map(572, 512), SQUARE_R = 40;
@@ -34,7 +35,7 @@ const GLASS = '#8fd0e2', WOOD = ['#a57b50', '#8d6741', '#b48d5f'], WALLS = ['#f1
 for (const [t, l] of [[1, [...WALLS, '#fffaf2', '#fffdf8', '#f6e8d6', '#f5efe4', '#fffaf0', '#f7e3cf', '#e6eef4']], [2, [...WOOD, '#8a6242', '#7d5a3f', '#7a5638']], [4, [STONE, '#e4dccf', '#f0e6d4', '#eadfcb', '#d8ccb8', '#f3eadb']], [5, ['#a08f86', '#8f8790', '#a59ca0', '#8f8492', '#a3979f', '#c39d80', '#b58f74', '#cfae8f', '#a98a76', '#9a909c']], [6, [GLASS]]]) for (const c of l) TEX.set(c, t);
 
 export function buildPlaces(U, scene) {
-  let R = w.rng(77); const group = new THREE.Group(), spin = [], homes = [], spots = {}, start = { cars: [], bikes: [], boats: [] }, lampsAt = []; let mineInterior = null; scene.add(group); for (const [x, z] of w.rounds) w.reserve(x, z, 13);
+  let R = w.rng(77); const group = new THREE.Group(), spin = [], homes = [], spots = {}, start = { cars: [], bikes: [], boats: [] }, lampsAt = []; let mineInterior = null, mineEntrance = null, minePortalCap = null; scene.add(group); for (const [x, z] of w.rounds) w.reserve(x, z, 13);
   const pick = a => a[R() * a.length | 0], out = k => { const m = mesh(k, U); group.add(m); return m; };
   const at = (x, z, ry, lx, lz) => [x + lx * Math.cos(ry) + lz * Math.sin(ry), z - lx * Math.sin(ry) + lz * Math.cos(ry)];
   const solid = (x, z, ry, lx, lz, hx, hz, y0, y1) => { const [a, b] = at(x, z, ry, lx, lz); w.addBox(a, b, hx, hz, ry, y0, y1); };
@@ -570,7 +571,15 @@ export function buildPlaces(U, scene) {
     k.add(orb(8), lantern, 0, hf+19.5, 0, .8, .8, .8, {g:2});   // beacon light
     // headframe roof
     k.add(slab(7,7,.5,1,.1), '#2a2522', 0, hf+18, 0);
-    out(k); k=new Kit(); k.push(x,y,z,ry);
+    out(k); mineEntrance=new THREE.Group(); group.add(mineEntrance); mineInterior=new THREE.Group(); mineInterior.visible=false; group.add(mineInterior); minePortalCap=new THREE.Group(); group.add(minePortalCap); k=new Kit(); k.push(x,y,z,ry);
+    const mineMats=mineMaterials(), addMineParts=(parent,parts,px,py,pz,rot=ry)=>{
+      const g=new THREE.Group(); g.position.set(px,py,pz); g.rotation.y=rot;
+      for(const part of parts){const obj=new THREE.Mesh(part.geometry,mineMats[part.materialKey]); obj.castShadow=true; obj.receiveShadow=true; g.add(obj);}
+      parent.add(g); return g;
+    };
+    addMineParts(mineEntrance,timberSet({width:11.5,height:5}),x,y,z);
+    // Stone shoulders cover the terrain cut and hold the portal face against the slope.
+    for(const s of [-1,1]) k.box('#655a50',s*6.45,-.2,0,1.25,5.4,1.25,{t:5});
     // Open ramp entrance and four connected haulage levels.
     const driftH=m.height;
     const floorBox = (u, v, depth, width, length, h = .35, color = '#2d2824') => {
@@ -595,7 +604,16 @@ export function buildPlaces(U, scene) {
       ceilingBox(uc,vc,d,12.4,len+.4,.35);
       for(const s of [-1,1]) wall(s*6,vc,d,.5,len);
       if (v%6===0) for(const s of [-1,1]) k.box(woodD,s*5.45,-d+1.9,-vc,.32,4,.32);
+      if(v===11.5){mineEntrance.add(mesh(k,U));k=new Kit();k.push(x,y,z,ry);}
     }
+    const [railX,railZ]=at(x,z,ry,0,4); addMineParts(mineEntrance,mineRails({length:8}),railX,y,railZ,ry);
+    for(const s of [-1,1]){
+      const lampAt=at(x,z,ry,s*4.25,3.8), floorDepth=3.8*20/30, ceilingY=y-floorDepth+driftH;
+      addMineParts(mineEntrance,mineLantern({drop:1.55}),lampAt[0],ceilingY,lampAt[1],ry);
+      const light=new THREE.PointLight('#ffc477',7,13,1.8); light.position.set(lampAt[0],ceilingY-1.25,lampAt[1]); mineEntrance.add(light);
+    }
+    k=new Kit(); k.push(x,y,z,ry); k.add(box(),'#130f0d',0,-8+driftH/2,-12,12,driftH,.4,{t:4});
+    minePortalCap.add(mesh(k,U)); k=new Kit(); k.push(x,y,z,ry);
     for (let li=0; li<m.levels.length; li++) {
       const L=m.levels[li], mainStart=L===20?30:0;
       tunnel(-6,6,mainStart,120,L,false);
@@ -636,7 +654,7 @@ export function buildPlaces(U, scene) {
         for(let n=0;n<6;n++) k.add(ball(0),n%3?'#54504d':goldCol,(n%3-1)*.45,-L+1.2,-v+(n>>1-1)*.48,.3,.28,.3);
       }
     }
-    mineInterior=out(k); mineInterior.visible=false;
+    mineInterior.add(mesh(k,U));
     for(const L of m.levels) { const [lx,ly,lz]=m.toWorld(0,72,L), light=new THREE.PointLight('#ffc477',14,30,1.8); light.position.set(lx,ly+3.1,lz); mineInterior.add(light); }
     k=new Kit(); k.push(x,y,z,ry);
     // ----- Surface buildings at shaft collar: shed, ore bin, blacksmith
@@ -780,5 +798,5 @@ export function buildPlaces(U, scene) {
   // a cart whose spot ended up against a wall moves to the nearest clear ground
   const tight = (x, z) => w.near(x, z, 2.6) || w.collide({ x, z, y: Y(x, z) + .1 }, 1.3, 1.6);
   for (const c of start.cars) if (w.collide({ x: c[0], z: c[1], y: Y(c[0], c[1]) + .1 }, 1.3, 1.6)) search: for (let r = 2; r < 24; r += 1.5) for (let i = 0; i < 16; i++) { const x = c[0] + Math.sin(i * PI / 8) * r, z = c[1] + Math.cos(i * PI / 8) * r; if (!tight(x, z) && Math.abs(Y(x + 2, z) - Y(x - 2, z)) + Math.abs(Y(x, z + 2) - Y(x, z - 2)) < 1.2) { c[0] = x; c[1] = z; break search; } }
-  return { group, homes, spots, civic: life.made, start, mineInterior, lamps: lampsAt, update(dt, t) { for (const [m, a, v] of spin) a === 'wave' ? m.rotation.y = .5 + Math.sin(t * 1.7) * .25 : m.rotation[a] += v * dt; } };
+  return { group, homes, spots, civic: life.made, start, mineInterior, mineEntrance, minePortalCap, lamps: lampsAt, update(dt, t) { for (const [m, a, v] of spin) a === 'wave' ? m.rotation.y = .5 + Math.sin(t * 1.7) * .25 : m.rotation[a] += v * dt; } };
 }
