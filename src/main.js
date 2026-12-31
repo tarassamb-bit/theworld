@@ -134,7 +134,7 @@ async function boot() {
   // ---------------------------------------------------------- every frame
   const FAR = new THREE.Vector3(1e6, 0, 1e6), names = life.list.map(p => { const e = el('div', 'name'), b = el('i'), n = el('b', '', p.name); e.append(b, n); e.b = b; $('names').append(e); return e; }), v = new THREE.Vector3(); let last = 0, area = '', slow = 0, fast = 0, n = 0, acc = 0, sec = 0; const near = [];
   function frame(ms) {
-    requestAnimationFrame(frame); const raw = (ms - last) / 1000; last = ms; if (D.hold) return; step(Math.min(.05, Math.max(.001, raw))); acc += raw; n++;
+    requestAnimationFrame(frame); const raw = (ms - last) / 1000; last = ms; if (D.hold) return; step(Math.min(.05, Math.max(.001, raw))); if (raw <= 1) { acc += raw; n++; }
     if (acc > 2) { const f = n / acc; $('fps').textContent = Math.round(f) + ' frames per second'; if (auto && playing && !document.hidden && f > 3) { if (f < 34) { slow++; fast = 0; } else if (f > 57) fast++; else slow = fast = 0; if (slow > 1 && lv > 0) { quality(lv - 1); slow = fast = 0; auto = true; D.down = true; } else if (fast > 6 && lv < 2 && !D.down) { quality(lv + 1); fast = 0; } } acc = n = 0; }
   }
   function step(dt) {
