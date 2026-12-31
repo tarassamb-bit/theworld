@@ -46,7 +46,13 @@ export function mineFloor(x,z,y) {
   return floor === null ? null : mine.y - floor.floorDepth;
 }
 export function mineCollision(p, previous, radius=.4, tall=1.8) {
-  if (!mine.containsBody(previous.x,previous.y,previous.z,radius,tall) || mine.containsBody(p.x,p.y,p.z,radius,tall)) return false;
+  const wasInside=mine.containsBody(previous.x,previous.y,previous.z,radius,tall), isInside=mine.containsBody(p.x,p.y,p.z,radius,tall);
+  if (wasInside===isInside) return false;
+  const a=mine.toLocal(previous.x,previous.z,previous.y), b=mine.toLocal(p.x,p.z,p.y);
+  // The portal is the only boundary where the player may cross the mine shell.
+  const inMouth=Math.abs(a.u)<=5-radius && Math.abs(b.u)<=5-radius;
+  if (inMouth && wasInside && a.v>=-.5 && a.v<=8 && b.v<a.v && b.v<=.5) return false;
+  if (inMouth && !wasInside && a.v<=.5 && b.v>a.v && b.v<=8) return false;
   p.x=previous.x; p.y=previous.y; p.z=previous.z;
   return true;
 }
@@ -95,6 +101,14 @@ export function validateMine() {
       if(!blocked)collisions.failures.push({label:'fly-130m/s-floor-ceiling',level:L,sign});
     }
   }
+  const boundary=(label,from,to,expectedBlocked)=>{
+    const previous={x:from[0],y:from[1],z:from[2]}, p={x:to[0],y:to[1],z:to[2]};
+    const blocked=mineCollision(p,previous,.4,1.8); collisions.tested++;
+    if(blocked!==expectedBlocked)collisions.failures.push({label,blocked,expectedBlocked});
+  };
+  boundary('enter-through-portal',mine.toWorld(0,-.2,0),mine.toWorld(0,.2,0),false);
+  boundary('exit-through-portal',mine.toWorld(0,.2,0),mine.toWorld(0,-.2,0),false);
+  boundary('enter-through-rock',mine.toWorld(10,82,20),mine.toWorld(5.5,82,20),true);
   return {terrain,collisions};
 }
 function levelMineYard() {

@@ -69,7 +69,9 @@ export const MINE = Object.freeze({
     if (v >= 0 && v <= 30 && Math.abs(u) <= this.driftHalf-radius && fits(Math.max(0,Math.min(20,v*20/30)))) return true;
     const rampDepth=this.rampFloorAt(u,v);
     const onRamp=this.levels.slice(0,-1).some((_,i)=>Math.abs(v-(32+i*32))<=3-radius);
-    if (rampDepth!==null && onRamp && u>=5+radius && u<=39-radius && fits(rampDepth)) return true;
+    // The player's center can straddle the ramp start and the level floor.
+    // Keep the walkable volume overlapped by one body radius at both ends.
+    if (rampDepth!==null && onRamp && u>=5-radius && u<=39+radius && fits(rampDepth)) return true;
     for (const level of this.levels) {
       const main = Math.abs(u) <= this.driftHalf-radius && v >= (level===20?30:0)+radius && v <= 120-radius;
       const cross = this.stations.some(s => Math.abs(v-s) <= this.crossHalf-radius && Math.abs(u) <= this.crossExtent+radius);

@@ -640,8 +640,8 @@ export function buildPlaces(U, scene) {
     for(const L of m.levels) { const [lx,ly,lz]=m.toWorld(0,72,L), light=new THREE.PointLight('#ffc477',14,30,1.8); light.position.set(lx,ly+3.1,lz); mineInterior.add(light); }
     k=new Kit(); k.push(x,y,z,ry);
     // ----- Surface buildings at shaft collar: shed, ore bin, blacksmith
-    k.push(0,0,8,.9); OTHER.shed(k,'#e2d3bb',TILE[3],'#74875a'); k.pop();
-    solid(x,z,ry,0,8,3.8,3.8,y-1,y+5);
+    k.push(20,0,8,.9); OTHER.shed(k,'#e2d3bb',TILE[3],'#74875a'); k.pop();
+    solid(x,z,ry,20,8,3.8,3.8,y-1,y+5);
     // Ore bin
     k.push(-8,0,6,0); k.box(woodD,0,0,0,4,6,4); k.add(slab(4.4,4.4,1,.5,.1), '#2a2522', 0, 3, 0); k.pop();
     solid(x,z,ry,-8,6,2,2,y,y+6);
@@ -652,7 +652,7 @@ export function buildPlaces(U, scene) {
     for (let i=0;i<8;i++) k.box(woodD, 10+i%4*1.15, Math.floor(i/4), 6, 1,1,1);
     solid(x,z,ry, 11.2, 6, 2.25, .5, y, y+2);
     // Reserve the area
-    for (const [a,b] of [[2.6,6],[-3,9],[3,12]]) spot('mine',...at(x,z,ry,a,b),ry);
+    for (const [a,b] of [[18,5],[22,9],[18,13]]) spot('mine',...at(x,z,ry,a,b),ry);
     out(k); start.cars.push([...map(238.6,613.6),2]);
   }
   // ---------------------------------------------------------- your villa
