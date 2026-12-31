@@ -143,7 +143,9 @@ async function boot() {
     const h = w.heightAt(me.pos.x, me.pos.z), m = w.matAt(me.pos.x, me.pos.z), lo = Math.max(0, 1 - me.pos.y / 60);
     let ride = me.ride, rideType = ride?.type, rideFast = ride?.fast;
     let rideV = 0, rideThrottle = 0, rideDrift = 0, rideSlide = 0, rideOnGround = false, rideOnSand = false, splashTrigger = false, splashSpeed = 0;
+    let prevRideV = 0;
     if (ride && (rideType === 'car' || rideType === 'boat')) {
+      prevRideV = ride.v;
       rideV = ride.v; rideThrottle = I.y; rideDrift = ride.drift || 0; rideSlide = ride.slide || 0;
       const o = ride.g.position;
       if (rideType === 'car') {
@@ -151,7 +153,7 @@ async function boot() {
         rideOnSand = isSand(o.x, o.z) && o.y - w.heightAt(o.x, o.z) < 1.2;
       }
       const wasSubmerged = prevSubmerged.get(ride) || false;
-      if (ride.submerged && !wasSubmerged) { splashTrigger = true; splashSpeed = Math.abs(rideV); }
+      if (ride.submerged && !wasSubmerged) { splashTrigger = true; splashSpeed = Math.abs(prevRideV); }
       prevSubmerged.set(ride, ride.submerged);
     }
     // Player splash on water entry
@@ -164,7 +166,7 @@ async function boot() {
     const driveSpeed = me.mode !== 'fly' ? me.speed : 0;
     // Pause: silence engine/drift if paused
     if (paused) { rideV = 0; rideThrottle = 0; rideDrift = 0; rideSlide = 0; }
-    snd.update(dt, now, { high: w.clamp(me.pos.y / 500), speed: me.speed, sea: h < 6 || m === w.BEACH ? lo : lo * .22, water: Math.max(w.clamp(1 - Math.hypot(me.pos.x - w.POOL.x, me.pos.y - 150, me.pos.z - w.POOL.z) / 260), w.riverDist(me.pos.x, me.pos.z) < 40 ? .3 : 0), motor: ride && rideType !== 'bike', birds: U.day.value > .6 && (m === w.FOREST || m === w.VILLAGE || m === w.FARM) && me.pos.y - h < 60, party: hour > 19.2 && hour < 23.5 ? w.clamp(1 - Math.hypot(foc.x - show.P.party.x, foc.z - show.P.party.z) / 130) : 0, boom: show.boom, step: !ride && (me.act === 'walk' || me.act === 'run') ? me.speed : 0, ride, rideType, rideFast, rideV, rideThrottle, rideDrift, rideSlide, rideOnGround, rideOnSand, splashTrigger, splashSpeed, flySpeed, driveSpeed });
+    snd.update(dt, now, { high: w.clamp(me.pos.y / 500), speed: me.speed, sea: h < 6 || m === w.BEACH ? lo : lo * .22, water: Math.max(w.clamp(1 - Math.hypot(me.pos.x - w.POOL.x, me.pos.y - 150, me.pos.z - w.POOL.z) / 260), w.riverDist(me.pos.x, me.pos.z) < 40 ? .3 : 0), motor: ride && rideType !== 'bike', birds: U.day.value > .6 && (m === w.FOREST || m === w.VILLAGE || m === w.FARM) && me.pos.y - h < 60, party: hour > 19.2 && hour < 23.5 ? w.clamp(1 - Math.hypot(foc.x - show.P.party.x, foc.z - show.P.party.z) / 130) : 0, boom: show.boom, step: !ride && (me.act === 'walk' || me.act === 'run') ? me.speed : 0, ride, rideType, rideFast, rideV, rideThrottle, rideDrift, rideSlide, rideOnGround, rideOnSand, splashTrigger, splashSpeed, flySpeed, driveSpeed, paused });
     draw();
   }
   const draw = () => post.render(scene, water.group);
