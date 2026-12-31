@@ -8,7 +8,7 @@ export function validateMineTraversal(D, fps = 60) {
     [39,32,40],[5,32,20],[0,32,20],[0,-40,0,true]
   ];
   const saved = { pos:p.pos.clone(),vel:p.vel.clone(),yaw:p.yaw,mode:p.mode,air:p.air,speed:p.speed,act:p.act,ph:p.ph,tilt:p.tilt,
-    camYaw:p.cam.yaw,camPitch:p.cam.pitch,camAt:{...p.cam.at},tiltOffset:p.cam.mineTilt,
+    camYaw:p.cam.yaw,camPitch:p.cam.pitch,camAt:{...p.cam.at},
     inp:{x:p.inp.x,y:p.inp.y,up:p.inp.up,run:p.inp.run,jump:p.inp.jump} };
   const walk=[]; let time=performance.now()/1000;
   try {
@@ -44,7 +44,7 @@ export function validateMineTraversal(D, fps = 60) {
     return {walk,fly,passed:walk.every(x=>!x.failed&&x.reached===x.of)&&fly.every(x=>x.passed)};
   } finally {
     p.pos.copy(saved.pos); p.vel.copy(saved.vel); p.yaw=saved.yaw; p.mode=saved.mode; p.air=saved.air; p.speed=saved.speed; p.act=saved.act; p.ph=saved.ph; p.tilt=saved.tilt;
-    p.cam.yaw=saved.camYaw; p.cam.pitch=saved.camPitch; Object.assign(p.cam.at,saved.camAt); p.cam.mineTilt=saved.tiltOffset;
+    p.cam.yaw=saved.camYaw; p.cam.pitch=saved.camPitch; Object.assign(p.cam.at,saved.camAt);
     Object.assign(p.inp,saved.inp); p.update(0,time);
   }
 }

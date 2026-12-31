@@ -135,15 +135,23 @@ export function buildMine(parent, U) {
     boulder(yard, x, .03, random() * 13, r, r * .65, r);
   }
   entrance.add(mesh(yard, U));
-  // Continuous inclined floor and ceiling, with the rotation about the
-  // centreline of the rail bed. The same grade is used for collision.
+  // Shear the section so the ends stay vertical, flush with the landings.
+  function slopeSection(k, color, x, y, z, width, height, length, dx, dz) {
+    const geometry = new THREE.BoxGeometry(width, height, length).toNonIndexed();
+    const points = geometry.attributes.position;
+    for (let i = 0; i < points.count; i++) {
+      points.setY(i, points.getY(i) + dx * points.getX(i) + dz * points.getZ(i));
+    }
+    geometry.computeVertexNormals();
+    k.add(geometry, color, x, y, z, 1, 1, 1, { t: 5 });
+  }
   const ramp = new Kit();
   const inclineLength = Math.hypot(30, 20);
-  for (const h of [-.24, mine.height + .24]) {
-    ramp.add(box(), '#827467', 0, -10 + h, -15, 12.6, .4, inclineLength + .04, { t: 5, r: [-slope, 0, 0] });
+  for (const h of [-.2, mine.height + .2]) {
+    slopeSection(ramp, '#827467', 0, -10 + h, -15, 12.6, .4, 30, 0, 2 / 3);
   }
   for (const side of [-1, 1]) {
-    ramp.add(box(), '#817264', side * 6.24, -10 + mine.height / 2, -15, .52, 4.6, inclineLength, { t: 5, r: [-slope, 0, 0] });
+    slopeSection(ramp, '#817264', side * 6.24, -10 + mine.height / 2, -15, .52, 4.9, 30, 0, 2 / 3);
   }
   track(entrance, 0, -9.98, -15, inclineLength).rotation.x = -slope;
   for (let v = 4; v < 29; v += 5) {
@@ -191,17 +199,69 @@ export function buildMine(parent, U) {
     ore.rotation.y = angle;
     root.add(ore);
   }
+  // A continuous rock skin over the sealed shell. Adjacent triangles share
+  // their edge positions, including where the ceiling curves into the walls.
+  function rockSkin(k, rows, columns, point, color) {
+    const grid = [];
+    for (let row = 0; row <= rows; row++) {
+      const strip = [];
+      for (let col = 0; col <= columns; col++) strip.push(point(col / columns, row / rows));
+      grid.push(strip);
+    }
+    const vertices = [];
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < columns; col++) {
+        const a = grid[row][col], b = grid[row][col + 1];
+        const c = grid[row + 1][col], d = grid[row + 1][col + 1];
+        vertices.push(...a, ...c, ...b, ...b, ...c, ...d);
+      }
+    }
+    const surface = new THREE.BufferGeometry();
+    surface.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+    surface.computeVertexNormals();
+    k.add(surface, color, 0, 0, 0, 1, 1, 1, { t: 5 });
+  }
+  function chamber(k, x, v) {
+    // Rounded vault with a broken, layered edge and a higher centre.
+    rockSkin(k, 16, 16, (s, t) => {
+      const dx = s * 20.6 - 10.3, dz = t * 20.6 - 10.3;
+      const rim = Math.max(Math.abs(dx), Math.abs(dz)) / 10.3;
+      const y = 7.9 - 2.85 * rim ** 3 - random() * .52 + .18 * Math.sin(dx + dz * .35);
+      return [x + dx, y, -v + dz];
+    }, '#796c60');
+    for (const side of [-1, 1]) {
+      for (const end of [-1, 1]) {
+        for (let i = 0; i < 6; i++) {
+          const width = 1.8 + random() * 1.55;
+          boulder(k, x + side * (9.5 + random()), i * 1.15, -v + end * (8.5 + random()),
+            width, 1.15 + random(), 1.65 + random() * 1.4);
+        }
+      }
+      for (let i = 0; i < 14; i++) {
+        const radius = .22 + random() ** 2 * 1.05;
+        boulder(k, x + random() * 17 - 8.5, .15, -v + side * (9.1 + random()),
+          radius * 1.5, radius, radius * 1.3);
+      }
+    }
+  }
   function wall(k, x, z, width, length, height = mine.height) {
     k.box('#887a70', x, -.25, z, width, height + .5, length, { t: 5, dark: .32 });
     const across = width > length;
     const span = Math.max(width, length);
-    for (let d = 1; d < span; d += 2.6) {
-      const offset = d - span / 2;
-      for (const top of [false, true]) {
-        const radius = .32 + random() * .52;
-        boulder(k, x + (across ? offset : 0), top ? height - .1 : .05,
-          z + (across ? 0 : offset), across ? 1.6 : radius, radius, across ? radius : 1.6);
-      }
+    if (span < 3) return;
+    const thickness = Math.min(width, length) / 2;
+    // Keep a band of exposed rock for ore deposits at eye level.
+    for (const side of [-1, 1]) {
+      rockSkin(k, 7, Math.ceil(span / 1.45), (s, t) => {
+        const y = t * (height + .4) - .2;
+        const shoulder = Math.max(0, (y - height + 1.55) / 1.55);
+        const foot = Math.max(0, 1 - y / .9);
+        const ridge = (.35 + random() * .6) * (shoulder ** 2 + foot ** 2);
+        const relief = Math.min(1, Math.min(s, 1 - s) * span) * ridge;
+        const offset = side * (thickness - .025 + relief);
+        const along = (s - .5) * span;
+        return [x + (across ? along : offset), y, z + (across ? offset : along)];
+      }, '#847567');
     }
   }
   const decks = [];
@@ -214,6 +274,10 @@ export function buildMine(parent, U) {
     const floor = (x, v, width, length) => k.box('#998975', x, -.36, -v, width, .36, length, { t: 5 });
     const roof = (x, v, width, length, h = mine.height) => k.box('#706257', x, h, -v, width, .5, length, { t: 5 });
     const lower = mine.stations[index], upper = mine.stations[index - 1];
+    // The top floor opens where the ramp starts, the bottom ceiling only
+    // where it emerges. Leave clearance for the full gallery height.
+    const grade = 20 / 34;
+    const opening = (mine.height + .4) / grade;
     // Build the main passage in spans so a crosscut never has a wall across it.
     let edge = start;
     for (const v of [...mine.stations, 126]) {
@@ -247,11 +311,13 @@ export function buildMine(parent, U) {
         roof(x, v - 4.5, 46, 3);
         roof(x, v + 4.5, 46, 3);
         if (side > 0 && v === lower) {
-          floor(45.5, v, 13, 6);
+          const edge = 5 + opening;
+          floor((edge + 52) / 2, v, 52 - edge, 6);
         } else floor(x, v, 46, 6);
         if (side > 0 && v === upper) {
+          const edge = 39 - opening;
           roof(45.5, v, 13, 6);
-          roof(16, v, 20, 6);
+          roof((6 + edge) / 2, v, edge - 6, 6);
         } else roof(x, v, 46, 6);
         for (const offset of [-6.25, 6.25]) wall(k, x, -v + offset, 46, .5);
         // High vaulted ore chambers at the ends of the haulage galleries.
@@ -264,11 +330,11 @@ export function buildMine(parent, U) {
         }
         wall(k, side * 72.25, -v, .5, 20, 8);
         k.box('#796d63', side * 52, 4.5, -v, .5, 12, 3.5, { t: 5 });
-        for (let i = 0; i < 13; i++) {
-          boulder(k, room + random() * 18 - 9, 8.15, -v + random() * 18 - 9, 2.8, 1 + random() * 2, 3);
-        }
+        chamber(k, room, v);
+        k.beam(iron, [room, 7.9, -v], [room, 4.55, -v], .045);
+        hang(deck, room, 4.55, -v);
         seam(deck, side * 71.97, 2.4, -v, -side * Math.PI / 2, Number(side < 0));
-        for (const u of [12, 24, 36, 48, 60]) {
+        for (const u of [12, 24, 36, 48]) {
           const down = side > 0 && v === lower && u < 39;
           const up = side > 0 && v === upper && u < 39;
           if (up || down) continue;
@@ -286,26 +352,26 @@ export function buildMine(parent, U) {
       floor(-.5, mid, 11, span);
       roof(-.5, mid, 11, span);
       if (v !== lower) floor(5.5, mid, 1, span);
-      if (v !== upper) roof(5.5, mid, 1, span);
-      if (v === lower || v === upper) {
-        for (const dir of [-1, 1]) {
-          if (v === lower) floor(5.5, v + dir * 4.5, 1, 3);
-          if (v === upper) roof(5.5, v + dir * 4.5, 1, 3);
-        }
+      roof(5.5, mid, 1, span);
+      if (v === lower) {
+        floor(5.5, v + 4.5, 1, 3);
+        if (!approach) floor(5.5, v - 4.5, 1, 3);
       }
       if (approach) {
         for (const side of [-1, 1]) wall(k, side * 6.15, -27.5, .3, 3);
       }
       if (v === lower) {
-        // Close off the space above the inclined roof and below the far
-        // landing. The two paths beside the incline stay open.
-        floor(28, v, 22, 6);
-        const angle = -Math.atan2(20, 34), run = Math.hypot(34, 20);
-        for (const y of [-.23, 4.73]) {
-          k.add(box(), '#907b67', 22, y - 10, -v, run, .4, 6, { t: 5, r: [0, 0, angle] });
-        }
+        // The rock beside the incline spans the entire space between levels.
+        // Its upper and lower edges meet the flat side paths without skylights.
         for (const dir of [-1, 1]) {
-          k.add(box(), '#807268', 22, -7.75, -v + dir * 3.22, run, 4, .45, { t: 5, r: [0, 0, angle] });
+          k.box('#807268', 22, -20 + mine.height - .15, -v + dir * 3.2, 34, 20 - mine.height + .3, .4, { t: 5 });
+        }
+        slopeSection(k, '#907b67', 22, -10.2, -v, 34, .4, 6.1, -grade, 0);
+        slopeSection(k, '#75675a', 22, -10 + mine.height + .2, -v, 34, .4, 6.1, -grade, 0);
+        // Vertical returns seal the undersides of both landings.
+        for (const dir of [-1, 1]) {
+          const x = dir < 0 ? 5 : 39;
+          k.box('#786d61', x, -20 + mine.height, -v, .2, 20 - mine.height, 6.3, { t: 5 });
         }
         for (let u = 10; u < 39; u += 6) {
           const y = -(u - 5) * 20 / 34;

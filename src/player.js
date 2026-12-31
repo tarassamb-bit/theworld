@@ -347,27 +347,62 @@ export function makePlayer(crowd, cam, vehicles, life, mineCarts = []) {
     p.act = act; crowd.pose(0, act, p.ph, amt, t, 0); if (p.ride) { p.ride.g.getWorldQuaternion(crowd.q); crowd.m.compose(o, crowd.q, crowd.s.set(1, 1, 1)); if (c.first) crowd.m.makeScale(0, 0, 0); crowd.mesh.setMatrixAt(0, crowd.m); } else crowd.place(0, o.x, o.y, o.z, p.yaw, c.first ? 0 : 1);
     const tunnel = w.mineFloor(o.x,o.z,o.y);
     if (tunnel !== null && o.y>tunnel+2.25) { o.y=tunnel+2.25; p.vel.y=Math.min(0,p.vel.y); }
-    // Follow the grade without changing the player's mouse look or flight direction.
-    let grade = 0;
-    if (tunnel !== null && p.mode === 'walk') {
-      const m = w.mine;
-      const { u, v } = m.toLocal(o.x, o.z, o.y);
-      if (v >= 0 && v < 30 && Math.abs(u) <= m.driftHalf && Math.abs(m.y - tunnel - v * 2 / 3) < .3) {
-        grade = -Math.cos(c.yaw - m.yaw) * 2 / 3;
-      } else {
-        const ramp = m.rampFloorAt(u, v);
-        if (ramp !== null && Math.abs(m.y - tunnel - ramp) < .3) grade = Math.sin(c.yaw - m.yaw) * 20 / 34;
+    // The mouse owns pitch. On a slope, lift the camera pivot just enough to
+    // clear the rising ground behind the player without rotating the view.
+    c.at.x = o.x;
+    c.at.z = o.z;
+    c.at.y = Math.abs(c.at.y - o.y) > 20 ? o.y : clamp(lerp(c.at.y, o.y, 1 - Math.exp(-dt * 14)), o.y - .35, o.y + .35);
+    const far = c.first ? .01 : c.dist * (p.ride ? p.ride.type === 'bike' ? 1.15 : 1.7 : p.mode === 'fly' ? 1.4 : 1);
+    c.d = lerp(c.d, far, 1 - Math.exp(-dt * 7));
+    const cy = Math.cos(c.pitch), sy = Math.sin(c.pitch);
+    const forwardX = Math.sin(c.yaw), forwardZ = Math.cos(c.yaw);
+    const hx = c.at.x, hz = c.at.z;
+    let hy = c.at.y + (c.first ? 1.66 : h) - (p.ride && !c.first ? .3 : 0);
+    let d = c.d;
+    if (tunnel !== null && !c.first) {
+      const probe = Math.min(3.2, c.d);
+      const backX = hx - forwardX * cy * probe, backZ = hz - forwardZ * cy * probe;
+      const backFloor = w.mineFloor(backX, backZ, tunnel + 2.5);
+      const lift = backFloor === null ? 0 : clamp(backFloor + .55 - hy - sy * probe, 0, 1.05);
+      c.clearance = lerp(c.clearance || 0, lift, 1 - Math.exp(-dt * 10));
+      hy = Math.min(hy + c.clearance, tunnel + 3.85);
+    } else c.clearance = 0;
+    const blockedInMine = distance => {
+      const x = hx - forwardX * cy * distance, z = hz - forwardZ * cy * distance;
+      const y = hy + sy * distance, ground = w.mineFloor(x, z, y);
+      if (ground === null) return w.mine.depth(x, z) > 0 || w.heightAt(x, z) > y - .25;
+      return y > ground + 3.85 || y < ground + .4 || w.inside(x, y, z);
+    };
+    for (let i = 1; i <= 12; i++) {
+      const q = c.d * i / 12;
+      if (tunnel !== null) {
+        if (!blockedInMine(q)) continue;
+        let clear = c.d * (i - 1) / 12, blocked = q;
+        for (let j = 0; j < 5; j++) {
+          const mid = (clear + blocked) / 2;
+          if (blockedInMine(mid)) blocked = mid;
+          else clear = mid;
+        }
+        d = Math.max(.01, clear);
+        break;
+      }
+      const x = hx - forwardX * cy * q, z = hz - forwardZ * cy * q, y = hy + sy * q;
+      if (w.mineFloor(x, z, y) === null && w.heightAt(x, z) > y - .25) {
+        d = Math.max(Math.min(c.d, 2.6), c.d * (i - 1) / 12);
+        break;
+      }
+      if (!p.ride && w.inside(x, y, z)) {
+        d = Math.max(1.1, c.d * (i - 1) / 12);
+        break;
       }
     }
-    const targetTilt = Math.atan(grade);
-    c.mineTilt = lerp(c.mineTilt || 0, targetTilt, 1 - Math.exp(-dt * 12));
-    const viewPitch = clamp(c.pitch + c.mineTilt, -1.42, 1.42);
-    // camera
-    c.at.x = o.x; c.at.z = o.z; c.at.y = Math.abs(c.at.y - o.y) > 20 ? o.y : clamp(lerp(c.at.y, o.y, 1 - Math.exp(-dt * 14)), o.y - .35, o.y + .35); const far = c.first ? .01 : c.dist * (p.ride ? p.ride.type === 'bike' ? 1.15 : 1.7 : p.mode === 'fly' ? 1.4 : 1); c.d = lerp(c.d, far, 1 - Math.exp(-dt * 7)); const cy = Math.cos(viewPitch), hx = c.at.x, hy = c.at.y + (c.first ? 1.66 : h) - (p.ride && !c.first ? .3 : 0), hz = c.at.z; let d = c.d;
-    for (let i = 1; i <= 12; i++) { const q = c.d * i / 12, x = hx - Math.sin(c.yaw) * cy * q, z = hz - Math.cos(c.yaw) * cy * q, y = hy + Math.sin(viewPitch) * q; const floor=w.mineFloor(x,z,y);
-      if (tunnel !== null && ((floor===null && w.mine.depth(x,z)>0) || (floor!==null && (y>floor+3.85 || y<floor+.4)) || w.inside(x,y,z))) { d=Math.max(.01,c.d*(i-1)/12); break; }
-      if (floor===null && w.heightAt(x, z) > y - .25) { d = Math.max(Math.min(c.d, 2.6), c.d * (i - 1) / 12); break; } if (!p.ride && w.inside(x, y, z)) { d = Math.max(1.1, c.d * (i - 1) / 12); break; } }
-    cam.position.set(hx - Math.sin(c.yaw) * cy * d, hy + Math.sin(viewPitch) * d, hz - Math.cos(c.yaw) * cy * d); const wl = w.waterAt(cam.position.x, cam.position.z), low = Math.max(w.mineFloor(cam.position.x,cam.position.z,cam.position.y) ?? w.heightAt(cam.position.x, cam.position.z), wl) + .35; if (!c.first && cam.position.y < low) cam.position.y = low; cam.lookAt(hx + Math.sin(c.yaw) * (c.first ? 5 : .1), hy - (c.first ? Math.sin(viewPitch) * 5 / Math.max(.2, cy) : 0), hz + Math.cos(c.yaw) * (c.first ? 5 : .1)); const fov = 58 + clamp(p.speed / 130, 0, 1) * 16; if (Math.abs(cam.fov - fov) > .1) { cam.fov = lerp(cam.fov, fov, dt * 3); cam.updateProjectionMatrix(); }
+    cam.position.set(hx - forwardX * cy * d, hy + sy * d, hz - forwardZ * cy * d);
+    const wl = w.waterAt(cam.position.x, cam.position.z);
+    const low = Math.max(w.mineFloor(cam.position.x, cam.position.z, cam.position.y) ?? w.heightAt(cam.position.x, cam.position.z), wl) + .35;
+    if (!c.first && cam.position.y < low) cam.position.y = low;
+    if (tunnel !== null) cam.rotation.set(-c.pitch, c.yaw + Math.PI, 0, 'YXZ');
+    else cam.lookAt(hx + forwardX * (c.first ? 5 : .1), hy - (c.first ? sy * 5 / Math.max(.2, cy) : 0), hz + forwardZ * (c.first ? 5 : .1));
+    const fov = 58 + clamp(p.speed / 130, 0, 1) * 16; if (Math.abs(cam.fov - fov) > .1) { cam.fov = lerp(cam.fov, fov, dt * 3); cam.updateProjectionMatrix(); }
   };
   return p;
 }
