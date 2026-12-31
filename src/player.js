@@ -103,8 +103,11 @@ export function makePlayer(crowd, cam, vehicles, life) {
       if (hit) { v.v *= 1 - dt * 5; v.slide *= 1 - dt * 5; }
       const sampleY = cartAirborne ? Math.max(o.y, predictedY) : o.y, step = cartAirborne ? 0 : 1.4;
       let center = w.groundAt(n.x, n.z, sampleY, step);
-      const waterLevel = w.waterAt(n.x, n.z);
-      const inWater = waterLevel > -90 && n.y < waterLevel - .5;
+      const sampledWater = w.waterAt(n.x, n.z);
+      const waterLevel = sampledWater > -90 ? sampledWater : v.submerged ? v.waterLevel : sampledWater;
+      const shore = waterLevel > -90 ? vehicleGround(v, n.x, n.z, v.yaw, sampleY, 1.4, center, groundRotation).height : 0;
+      const waterbed = center < waterLevel + (v.submerged ? 5 : .35);
+      const inWater = waterLevel > -90 && waterbed && n.y < (v.submerged ? Math.max(waterLevel + .35, shore + .35) : waterLevel - .5);
       const blocked = w.walkOnly(n.x, n.z) && !w.walkOnly(o.x, o.z) || center > sampleY + (cartAirborne ? .55 : 1.3 + Math.abs(speed) * dt * 1.4);
       if (blocked) {
         v.v *= cartAirborne ? 0 : -.3;
@@ -114,20 +117,29 @@ export function makePlayer(crowd, cam, vehicles, life) {
       }
       const wasInWater = v.submerged;
       v.submerged = inWater;
+      if (inWater) v.waterLevel = waterLevel;
+      else v.waterLevel = undefined;
 
-      if (inWater && !wasInWater) { v.v *= .3; v.slide = v.drift = 0; }
+      if (inWater && !wasInWater) {
+        v.v *= .3; v.slide = v.drift = 0;
+        cartAirborne = false;
+      } else if (!inWater && wasInWater) {
+        cartAirborne = false;
+        cartVy = 0;
+      }
 
       if (inWater) {
-        const waterLevel = w.waterAt(n.x, n.z);
-        const targetY = waterLevel - 0.3;
+        const shoreBlend = clamp((center - (waterLevel - 2.5)) / 7.5);
+        const wave = (Math.sin(T * 1.2 + n.x * 0.5) * 0.035 + Math.cos(T * 0.9 + n.z * 0.7) * 0.025) * (1 - shoreBlend);
+        const targetY = lerp(waterLevel - 0.3, shore, shoreBlend) + wave;
 
-        const buoyancyK = 18;
-        const buoyancyD = 8;
+        const buoyancyK = 36;
+        const buoyancyD = 10;
 
         const dy = targetY - o.y;
         cartVy += dy * buoyancyK * dt;
-        cartVy *= 1 - Math.min(1, buoyancyD * dt);
-        cartVy = clamp(cartVy, -2, 2);
+        cartVy *= Math.exp(-buoyancyD * dt);
+        cartVy = clamp(cartVy, -2, 5);
 
         const forward = new THREE.Vector3(Math.sin(v.yaw), 0, Math.cos(v.yaw));
         const right = new THREE.Vector3(Math.cos(v.yaw), 0, -Math.sin(v.yaw));
@@ -145,6 +157,7 @@ export function makePlayer(crowd, cam, vehicles, life) {
         } else {
           v.v *= Math.exp(-dt * WATER_DRAG);
         }
+        v.v = clamp(v.v, -WATER_SPEED, WATER_SPEED);
 
         if (inp.x !== 0) {
           v.yaw -= inp.x * WATER_TURN * dt * Math.sign(v.v || 1);
@@ -153,9 +166,6 @@ export function makePlayer(crowd, cam, vehicles, life) {
         n.x = o.x + Math.sin(v.yaw) * v.v * dt;
         n.z = o.z + Math.cos(v.yaw) * v.v * dt;
         n.y = o.y + cartVy * dt;
-
-        const waveOffset = Math.sin(T * 1.2 + n.x * 0.5) * 0.08 + Math.cos(T * 0.9 + n.z * 0.7) * 0.05;
-        n.y += waveOffset;
 
         vehicleGround(v, n.x, n.z, v.yaw, n.y, 1.4, targetY, groundRotation);
         const pitch = clamp(Math.atan2(cartVy, Math.max(0.5, Math.abs(v.v))) * 0.3, -0.15, 0.15);
