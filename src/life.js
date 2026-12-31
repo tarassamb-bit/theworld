@@ -221,8 +221,9 @@ export function makeLife(U, P, crowd, scene, show, jobs) {
   });
   const DOES = { shop: 'Selling at the market', cafe: 'Making coffee', harbor: 'Working on the boats', build: 'Building', farm: 'Working in the fields', mine: 'Digging for crystals', power: 'Looking after the power', free: 'Looking around' }, FUN = { sit: 'Sitting on a bench', eat: 'Having a snack', beach: 'Lying in the sun', hike: 'Enjoying the view', fish: 'Fishing' }; let chatT = 1; const chat = (dt, me) => { if ((chatT -= dt) > 0) return; chatT = 1.1 + R() * 1.4; const n = list.filter(p => !p.hidden && !p.path && !(p.bub > 0) && Math.hypot(p.x - me.x, p.z - me.z) < 45); if (!n.length) return; const p = pick(n), e = p.goal.ev; if (e && R() < .75) { const y = p.act === 'cheer' ? YELL.cheer : YELL[e.id]; if (y) { p.txt = pick(y); p.bub = 2.6; return; } } const o = n.find(q => q !== p && Math.hypot(q.x - p.x, q.z - p.z) < 4.5); if (!o) return; const c = pick(TALK); p.txt = c[0]; p.bub = 3.4; o.txt = c[1]; o.bub = 6.4; o.wait = 3; };
   const fun = ['sit', 'eat', 'beach', 'sit', 'hike', 'fish', 'beach'], plan = (p, hr) => {
-    // Events: check with small departure offset (0-30 min early), but event itself is at real time
-    const ev = p.main && eventAt(hr - p.offEvent);
+    // Events: check with tiny departure offset (~10 min) to stagger, but event at real time
+    const evTime = hr - p.offEvent * .16 + .22;
+    const ev = p.main && eventAt(evTime);
     if (ev && (!ev.who || ev.who.includes(p.job))) return 'ev:' + ev.id + ev.from;
     const h = hr - p.offHome * 1.1;
     if (h < 6 || h >= 21.2) return 'home';
@@ -232,8 +233,9 @@ export function makeLife(U, P, crowd, scene, show, jobs) {
   };
   const goal = (p, s, hr) => {
     if (s.startsWith('ev:')) {
-      // Event time is REAL hr, no offset. Slot is exact, no jitter.
-      const e = eventAt(hr);
+      // Use same time calculation as plan() for event lookup
+      const evTime = hr - p.offEvent * .16 + .22;
+      const e = eventAt(evTime);
       const eligible = list.filter(q => q.main && (!e.who || e.who.includes(q.job)));
       const n = eligible.indexOf(p);
       return { ...show.slotOf(e, n), ev: e };
