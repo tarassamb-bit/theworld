@@ -643,7 +643,12 @@ export function buildPlaces(U, scene) {
       }
     }
     mineInterior.add(mesh(k,U));
-    for(const L of m.levels) { const [lx,ly,lz]=m.toWorld(0,72,L), light=new THREE.PointLight('#ffc477',14,30,1.8); light.position.set(lx,ly+3.1,lz); mineInterior.add(light); }
+    // Warm overlapping pools keep the floor, supports and wall texture readable
+    // across each long drift without introducing a dense real-time light grid.
+    for(const L of m.levels) for(const v of [22,58,94,116]) {
+      const [lx,ly,lz]=m.toWorld(0,v,L), light=new THREE.PointLight('#ffc477',30,42,1.8);
+      light.position.set(lx,ly+3.1,lz); mineInterior.add(light);
+    }
     k=new Kit(); k.push(x,y,z,ry);
     // ----- Surface buildings at shaft collar: shed, ore bin, blacksmith
     k.push(20,0,8,.9); OTHER.shed(k,'#e2d3bb',TILE[3],'#74875a'); k.pop();
