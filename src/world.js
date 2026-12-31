@@ -22,7 +22,7 @@ async function inflate(b64) {
 }
 // A realistic gold & coal mine: headframe, vertical shaft, 4 levels of wide
 // timbered drifts with rails, lanterns, ore veins and big chambers.
-const [mx,mz] = map(236,610);
+const [mx,mz] = map(236,607);
 export const mine = {
   x:mx, z:mz, yaw:.15, y:0,
   levels: [20, 40, 60, 80],
