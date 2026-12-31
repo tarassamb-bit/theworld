@@ -26,7 +26,7 @@ vec3 rockSide(float l,vec3 q,vec3 dx,vec3 dy,vec3 bw,float s,out vec3 nn){ vec3 
  vec2 mouth=p-vec2(${mine.x},${mine.z});
  float u=dot(mouth,vec2(${Math.cos(mine.yaw)},${-Math.sin(mine.yaw)}));
  float v=-dot(mouth,vec2(${Math.sin(mine.yaw)},${Math.cos(mine.yaw)}));
- if(abs(u)<6.2 && v>-1.2 && v<7.2 && vW.y<${mine.y+5.2}) discard;
+ if(abs(u)<6.2 && v>-1.2 && v<.8 && vW.y<${mine.y+5.2}) discard;
  vec2 uv=((p-ORG)/${CELL}.+.5)/GRID; vec4 nt=texture2D(tN,uv); vec2 nx=nt.xy*2.-1.; vec3 sn=normalize(vec3(nx.x,sqrt(max(.02,1.-dot(nx,nx))),nx.y));
  float n1=fbm(p*.021), n2=vn(p*.13), n3=mix(.5,vn(p*.9),nearF), slope=1.-sn.y;
  vec2 wuv=uv+(vec2(vn(p*.045),vn(p*.045+40.))-.5)*30./${CELL}./GRID;

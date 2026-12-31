@@ -575,15 +575,12 @@ export function buildPlaces(U, scene) {
     const driftH=m.height;
     const floorBox = (u, v, depth, width, length, h = .35, color = '#2d2824') => {
       k.add(box(), color, u, -depth-h/2, -v, width, h, length, { t:4 });
-      solid(x,z,ry,u,-v,width/2,length/2,y-depth-h,y-depth);
     };
     const ceilingBox = (u,v,depth,width,length,h=.35) => {
       k.add(box(), '#24201e', u, -depth+driftH+h/2, -v, width, h, length, { t:4 });
-      solid(x,z,ry,u,-v,width/2,length/2,y-depth+driftH,y-depth+driftH+h);
     };
     const wall = (u,v,depth,width,length) => {
       k.add(box(), stone, u, -depth+driftH/2, -v, width, driftH, length, { t:4 });
-      solid(x,z,ry,u,-v,width/2,length/2,y-depth,y-depth+driftH);
     };
     const tunnel = (u0,u1,v0,v1,depth,acrossU=true) => {
       const uc=(u0+u1)/2, vc=(v0+v1)/2, uw=u1-u0, vl=v1-v0;
@@ -597,7 +594,7 @@ export function buildPlaces(U, scene) {
       floorBox(uc,vc,d,12,len,.42);
       ceilingBox(uc,vc,d,12.4,len+.4,.35);
       for(const s of [-1,1]) wall(s*6,vc,d,.5,len);
-      if (v%6===0) for(const s of [-1,1]) { k.box(woodD,s*5.45,-d+1.9,-vc,.32,4,.32); solid(x,z,ry,s*5.45,-vc,.16,.16,y-d,y-d+4.2); }
+      if (v%6===0) for(const s of [-1,1]) k.box(woodD,s*5.45,-d+1.9,-vc,.32,4,.32);
     }
     for (let li=0; li<m.levels.length; li++) {
       const L=m.levels[li], mainStart=L===20?30:0;
@@ -608,8 +605,7 @@ export function buildPlaces(U, scene) {
       }
       // Timber portal sets, rail sleepers, and low power lanterns.
       for (let v=Math.max(mainStart,6); v<=120; v+=6) {
-        const floorY=y-L;
-        for(const s of [-1,1]) { k.box(woodD,s*5.25,-L+2.1,-v,.32,4.2,.32); solid(x,z,ry,s*5.25,-v,.16,.16,floorY-.1,floorY+4.4); }
+        for(const s of [-1,1]) k.box(woodD,s*5.25,-L+2.1,-v,.32,4.2,.32);
         k.box(woodD,0,-L+4.25,-v,5.5,.28,.3);
         k.cyl(DARK,0,-L+3.95,-v,.05,.6); k.add(orb(8),lantern,0,-L+3.7,-v,.18,.22,.18,{g:1.5});
         k.box(rail,-1.1,-L+.16,-v,.14,.12,6); k.box(rail,1.1,-L+.16,-v,.14,.12,6);

@@ -128,7 +128,7 @@ async function boot() {
     if (acc > 2) { const f = n / acc; $('fps').textContent = Math.round(f) + ' frames per second'; if (auto && playing && !document.hidden && f > 3) { if (f < 34) { slow++; fast = 0; } else if (f > 57) fast++; else slow = fast = 0; if (slow > 1 && lv > 0) { quality(lv - 1); slow = fast = 0; auto = true; D.down = true; } else if (fast > 6 && lv < 2 && !D.down) { quality(lv + 1); fast = 0; } } acc = n = 0; }
   }
   function step(dt) {
-    input(); const real = dt; if (photo) dt = 0; now += dt; U.time.value = now; if (day && !paused) hour = (hour + dt / 75) % 24; if (!photo) { transit.update(paused || !playing ? 0 : dt); if (!transit.riding) me.update(paused ? 0 : dt, now); }
+    input(); const real = dt; if (photo) dt = 0; now += dt; U.time.value = now; if (day && !paused) hour = (hour + dt / 75) % 24; if (!photo) { transit.update(paused || !playing ? 0 : dt); if (!transit.riding) me.update(paused ? 0 : dt, now); } $('mineFade').style.opacity=me.mineFade>0?'1':'0';
     if (!playing && !D.free) { const a = calm ? 2.2 : 2.2 + now * .035, r = 1500; cam.position.set(-250 + Math.sin(a) * r * 1.35, 560, 60 + Math.cos(a) * r); cam.lookAt(-150, 60, 40); if (innerWidth > 800) cam.setViewOffset(innerWidth, innerHeight, -innerWidth * .16, 0, innerWidth, innerHeight); else cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * .14, innerWidth, innerHeight); } else if (cam.view?.enabled) cam.clearViewOffset();
     if (watch && !photo && !D.free) watchCam(real); if (photo && !D.free) photoCam(real);
     if (D.free) { cam.position.set(...D.free[0]); cam.lookAt(...D.free[1]); }

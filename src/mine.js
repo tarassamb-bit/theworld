@@ -65,7 +65,7 @@ export const MINE = Object.freeze({
   },
   containsBody(x, y, z, radius = .4, height = 1.8) {
     const { u, v, depth } = this.toLocal(x, z, y);
-    const fits = floorDepth => y >= this.y-floorDepth+.15 && y+height <= this.y-floorDepth+this.height-.15;
+    const fits = floorDepth => y >= this.y-floorDepth-.15 && y+height <= this.y-floorDepth+this.height-.15;
     if (v >= 0 && v <= 30 && Math.abs(u) <= this.driftHalf-radius && fits(Math.max(0,Math.min(20,v*20/30)))) return true;
     const rampDepth=this.rampFloorAt(u,v);
     const onRamp=this.levels.slice(0,-1).some((_,i)=>Math.abs(v-(32+i*32))<=3-radius);
