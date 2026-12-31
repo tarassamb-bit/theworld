@@ -1,10 +1,12 @@
 // Ore seams for the mine: an irregular branching streak of gold or coal embedded in the
-// rock wall. Many small angular slabs, half sunk behind the wall plane, plus tiny specks
-// near the edges. Merged into one geometry, z in [-.12, .16]. Same seed gives the same vein.
+// rock wall. Open shell pieces (rim + off-centre apex) packed by an area-filling grid over
+// the band, a dark ribbon beneath them so no wall shows through, branch seams that join
+// the main one, and a few tiny specks near the edges. z in [-.12, .16]. Same seed, same vein.
 import * as THREE from 'three';
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const lerp = (a, b, t) => a + (b - a) * t;
 function hashSeed(seed) {
   if (typeof seed === 'number' && Number.isFinite(seed)) return seed >>> 0;
   const s = String(seed); let h = 2166136261 >>> 0;
@@ -29,11 +31,17 @@ function chunkColor(rng, ore) {
 function facetColor(base, rng, ore, shade = 1) {
   if (ore === 'gold') {
     if (rng() < .13) return new THREE.Color().setHSL(.09 + rng() * .025, .58 + rng() * .18, .47 + rng() * .13);
-    return base.clone().multiplyScalar(.86 + rng() * .3);
+    const k = .86 + rng() * .3;
+    return new THREE.Color(Math.min(1, base.r * k), Math.min(1, base.g * k), Math.min(1, base.b * k));
   }
   if (rng() < .05) { const v = .05 + rng() * .03; return new THREE.Color(v * .78, v * .88, v); }                // the odd lifted facet
   const v = Math.min((.012 + rng() * .022) * shade, .0455);
   return new THREE.Color(v * .78, v * .88, v);
+}
+// Ribbon under the pieces: the darker half of the same ore colours
+function ribbonColor(rng, ore) {
+  if (ore === 'gold') return new THREE.Color().setHSL(.095 + rng() * .03, .6 + rng() * .16, .13 + rng() * .075);
+  const v = .012 + rng() * .02; return new THREE.Color(v * .78, v * .88, v);
 }
 export function makeVein({ ore = 'gold', length = 6, height = 3, seed = 1, detail = 1 } = {}) {
   if (ore !== 'gold' && ore !== 'coal') throw new Error(`unknown ore: ${ore}`);
@@ -41,9 +49,9 @@ export function makeVein({ ore = 'gold', length = 6, height = 3, seed = 1, detai
   detail = clamp(detail, .2, 3);
   const L = length, H = height, rng = mulberry(hashSeed(seed));
   const pieces = [];
-  const maxHalf = Math.min(H * .165, L * .14);
   const xSpan = L * .94;
-  // main seam: a diagonal streak with wobbled flanks, tapered tips, wide bulges
+  const seams = [];
+  // main seam: a diagonal streak with wobbled flanks, tapered tips, bulging middle
   const sgn = rng() < .5 ? 1 : -1;
   const slope = sgn * (H / L) * (.68 + rng() * .32);
   const wobAmp = H * (.085 + rng() * .1);
@@ -54,15 +62,8 @@ export function makeVein({ ore = 'gold', length = 6, height = 3, seed = 1, detai
     const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1, p = mainPath(t);
     return { x: p.x, y: p.y, tx: dx / l, ty: dy / l, nx: -dy / l, ny: dx / l };
   };
-  const pulses = [];
-  for (let i = 0; i < 3; i++) pulses.push({ c: .26 + rng() * .5, w: .055 + rng() * .075, a: .34 + rng() * .55 });
-  const mainHalf = t => {
-    const taper = Math.pow(smooth(0, .18, t) * smooth(1, .82, t), .8);
-    let s = .5 + .5 * (wNoise(t) * .5 + .5);
-    for (const p of pulses) { const d = (t - p.c) / p.w; s += p.a * Math.exp(-d * d * 2); }
-    return maxHalf * taper * Math.min(s, 1.8);
-  };
-  // branches split off the main seam and fade toward their tips
+  const mainHalf = t => Math.pow(smooth(0, .18, t) * smooth(1, .82, t), .8) * (H * .058 + H * .058 * (wNoise(t) * .5 + .5));
+  // branches split off the main seam and fade toward their tips, .15-.3 m wide
   const branches = [];
   const nB = 1 + Math.floor(rng() * 2);
   for (let i = 0; i < nB; i++) {
@@ -70,31 +71,48 @@ export function makeVein({ ore = 'gold', length = 6, height = 3, seed = 1, detai
     const ang = Math.atan(slope) + aSign * (.55 + rng() * .55);
     const len = L * (.16 + rng() * .18);
     const bwob = noise1D(rng, 5), bwn = noise1D(rng, 5);
-    const bMax = maxHalf * (.42 + rng() * .25);
     const start = mainInfo(t0), ux = Math.cos(ang), uy = Math.sin(ang), px = -uy, py = ux;
     const bPath = s => { const d = s * len, w = bwob(s) * len * .17 * smooth(0, .25, s);
       return { x: clamp(start.x + ux * d + px * w, -L / 2, L / 2), y: clamp(start.y + uy * d + py * w, -H / 2, H / 2) }; };
     const bInfo = s => { const d = .02, a = bPath(clamp(s - d, 0, 1)), b = bPath(clamp(s + d, 0, 1));
       const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1, p = bPath(s);
       return { x: p.x, y: p.y, tx: dx / l, ty: dy / l, nx: -dy / l, ny: dx / l }; };
-    const bHalf = s => bMax * (1 - .8 * s) * (.55 + .45 * (bwn(s) * .5 + .5));
+    const bHalf = s => (H * .025 + H * .025 * (bwn(s) * .5 + .5)) * Math.pow(1 - .62 * s, .8);
     branches.push({ path: bInfo, half: bHalf, len });
   }
-  // fill a streak with angular chunks from small flank pieces to fat bosses
-  const emitSeam = (infoFn, halfFn, count) => {
-    for (let i = 0; i < count; i++) {
-      const t = clamp((i + .5) / count + (rng() - .5) * .9 / count, 0, 1);
-      const hw = halfFn(t); if (hw < .04) continue;
-      const inf = infoFn(t), off = (rng() * 2 - 1) * hw * .8;
-      const boss = rng() < .06;
-      const r = boss ? .125 + rng() * .035 : .028 + Math.pow(rng(), 1.7) * .088;
-      pieces.push({ x: clamp(inf.x + inf.nx * off, -L / 2, L / 2), y: clamp(inf.y + inf.ny * off, -H / 2, H / 2), r, rot: rng() * TAU, sides: 5 + Math.floor(rng() * 3), shade: .8 + rng() * .4, color: chunkColor(rng, ore) });
+  seams.push({ main: 1, samples: [] });
+  for (let i = 0; i <= 20; i++) { const t = i / 20, p = mainInfo(t); seams[0].samples.push({ x: p.x, y: p.y, halfW: mainHalf(t) }); }
+  for (const b of branches) { const s = { samples: [] }; for (let i = 0; i <= 8; i++) { const t = i / 8, p = b.path(t); s.samples.push({ x: p.x, y: p.y, halfW: b.half(t) }); } seams.push(s); }
+  // arc-length walk over a parametrice path: the band gets filled on a jittered area grid
+  const walkSeam = (infoFn, halfFn, s0) => {
+    const N = 96, tab = [0];
+    let prev = infoFn(0);
+    for (let i = 1; i <= N; i++) { const q = infoFn(i / N); tab.push(tab[i - 1] + Math.hypot(q.x - prev.x, q.y - prev.y)); prev = q; }
+    const out = [];
+    for (let s = s0 * .5; s < tab[N]; s += s0) {
+      let lo = 0, hi = N; while (lo + 1 < hi) { const mid = (lo + hi) >> 1; if (tab[mid] < s) lo = mid; else hi = mid; }
+      const f = (s - tab[lo]) / ((tab[lo + 1] - tab[lo]) || 1), t = (lo + f) / N;
+      out.push({ ...infoFn(t), halfW: halfFn(t) });
+    }
+    return out;
+  };
+  const placeBand = (infoFn, halfFn, s0, rScale) => {
+    for (const wp of walkSeam(infoFn, halfFn, s0)) {
+      if (wp.halfW < .075) continue;
+      for (let v = -wp.halfW + s0 * .45; v <= wp.halfW - s0 * .45; v += s0) {
+        const off = v + (rng() - .5) * s0 * .75, f = Math.min(1, Math.abs(off) / wp.halfW);
+        const base = lerp(.165, .065, Math.pow(f, 1.25));
+        const r = clamp(base * rScale * (.8 + rng() * .42), .035, .165);
+        if (r < .048 && rng() < .5) continue;                          // thin out the fringe
+        const tj = (rng() - .5) * s0 * .8;
+        pieces.push({ x: clamp(wp.x + wp.nx * off + wp.tx * tj, -L / 2, L / 2), y: clamp(wp.y + wp.ny * off + wp.ty * tj, -H / 2, H / 2), r, shade: .8 + rng() * .4, color: chunkColor(rng, ore) });
+      }
     }
   };
-  emitSeam(mainInfo, mainHalf, Math.round(48 * detail * Math.pow(L / 6, .8)));
-  for (const b of branches) emitSeam(b.path, b.half, Math.max(4, Math.round(11 * detail * (b.len / 1.6))));
-  // loose specks scattered just outside the fringes
-  const nSpeck = Math.round(26 * detail * (L * H) / 18);
+  placeBand(mainInfo, mainHalf, .095 / Math.sqrt(detail), 1);
+  for (const b of branches) placeBand(b.path, b.half, .095 / Math.sqrt(detail), .62);
+  // tiny specks near the edges, capped at 25
+  const nSpeck = Math.min(25, Math.round(24 * detail * (L * H) / 18));
   for (let i = 0; i < nSpeck; i++) {
     const t = rng();
     const useMain = rng() < .62 || branches.length === 0;
@@ -102,22 +120,20 @@ export function makeVein({ ore = 'gold', length = 6, height = 3, seed = 1, detai
     if (useMain) { inf = mainInfo(t); hw = mainHalf(t); } else { const b = branches[Math.floor(rng() * branches.length)]; inf = b.path(t); hw = b.half(t); }
     if (hw < .015) continue;
     const side = rng() < .5 ? 1 : -1, off = side * hw * (.9 + rng() * 1.25);
-    const r = .012 + rng() * .025;
-    pieces.push({ x: clamp(inf.x + inf.nx * off, -L / 2, L / 2), y: clamp(inf.y + inf.ny * off, -H / 2, H / 2), r, rot: rng() * TAU, sides: 3 + Math.floor(rng() * 2), shade: .8 + rng() * .4, color: chunkColor(rng, ore) });
+    pieces.push({ x: clamp(inf.x + inf.nx * off, -L / 2, L / 2), y: clamp(inf.y + inf.ny * off, -H / 2, H / 2), r: .012 + rng() * .025, shade: .8 + rng() * .4, color: chunkColor(rng, ore), speck: 1 });
   }
-  // absolute ceiling: a 6x3 m vein never exceeds 2400 triangles
-  const triOf = p => 5 * p.sides;
+  // absolute ceiling: a 6x3 m vein never exceeds 2800 triangles
+  const triOf = p => 8;
   let total = pieces.reduce((s, p) => s + triOf(p), 0);
-  const cap = 2400;
+  const cap = 2800;
   while (total > cap && pieces.length) {
     let worst = 0; for (let i = 1; i < pieces.length; i++) if (pieces[i].r < pieces[worst].r) worst = i;
     total -= triOf(pieces.splice(worst, 1)[0]);
   }
-  // emit every piece as loose triangles, flipped outward, flat-shaded by facet
+  // emit everything as loose triangles, flat-shaded per facet
   const pArr = [], nArr = [], cArr = [];
   const placeVec = (q, p, cos, sin) => [q[0] * cos - q[1] * sin + p.x, q[0] * sin + q[1] * cos + p.y, q[2]];
   const flushTri = (pa, pb, pc, col) => {
-    if (pa[2] < -.05 && pb[2] < -.05 && pc[2] < -.05) return;               // never seen inside the rock
     const ux = pb[0] - pa[0], uy = pb[1] - pa[1], uz = pb[2] - pa[2], vx = pc[0] - pa[0], vy = pc[1] - pa[1], vz = pc[2] - pa[2];
     const len = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
     if (len < 1e-12) return;
@@ -126,46 +142,73 @@ export function makeVein({ ore = 'gold', length = 6, height = 3, seed = 1, detai
     nArr.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
     cArr.push(col.r, col.g, col.b, col.r, col.g, col.b, col.r, col.g, col.b);
   };
-  for (const p of pieces) {
-    // angular slabs centred behind the wall: deeper backs than faces, sides split at z=0
-    const back = .05 + Math.pow(rng(), 1.3) * .048,                     // .05-.098 m behind the wall
-      front = .02 + Math.pow(rng(), 1.2) * .07;                         // .02-.09 m proud of it
-    const edgeCap = .125 / (2 * Math.sin(Math.PI / p.sides));           // no facet edge grows past ~.125 m
-    const ring = [];
-    for (let i = 0; i < p.sides; i++) {
-      const a = i / p.sides * TAU, rr = Math.min(p.r * (.7 + rng() * .55), edgeCap);
-      ring.push([Math.cos(a) * rr, Math.sin(a) * rr]);
+  const emitShell = p => {
+    // an open shell: irregular 5-6 point rim sunk below the wall plane, one off-centre apex
+    // (sometimes a two-point ridge) proud of it
+    const rimN = 5 + Math.floor(rng() * 2);
+    const ang0 = rng() * TAU;
+    const rim = [];
+    for (let i = 0; i < rimN; i++) {
+      const a = ang0 + i / rimN * TAU + (rng() - .5) * .4, rr = Math.min(p.r * (.72 + rng() * .4), .135);
+      rim.push([Math.cos(a) * rr, Math.sin(a) * rr, -.055 - rng() * .02]);
     }
-    const zh = ring.map(() => Math.max(.012, front * (.55 + rng() * .45)));
-    const topR = .7 + rng() * .16;
-    const tops = ring.map(([x, y], i) => [x * topR, y * topR, zh[i]]);
-    const apexZ = Math.min(.16, Math.max(...zh) + p.r * (.08 + rng() * .18));
-    const bottoms = ring.map(([x, y]) => [x, y, -back]);
-    const mids = ring.map(([x, y]) => [x, y, 0]);
-    const verts = bottoms.concat(mids, tops, [[0, 0, apexZ]]);
-    const cen = verts.reduce((s, q) => [s[0] + q[0], s[1] + q[1], s[2] + q[2]], [0, 0, 0]).map(v => v / verts.length);
+    const off = (rng() - .5) * .05, off2 = (rng() - .5) * .05;
+    const az = .03 + Math.pow(rng(), 1.35) * .055;
+    const ridge = rng() < .3;
+    let apexes = [[off, off2, az]];
+    if (ridge) {
+      const dir = rng() * TAU, d = p.r * .22;
+      apexes = [[off + Math.cos(dir) * d, off2 + Math.sin(dir) * d, az * .92 + rng() * .015], [off - Math.cos(dir) * d, off2 - Math.sin(dir) * d, az * .92 + rng() * .015]];
+    }
     const tris = [];
-    const addTri = (a, b, c) => {
+    if (!ridge) for (let i = 0; i < rimN; i++) tris.push([rim[i], rim[(i + 1) % rimN], apexes[0]]);
+    else {
+      const [A, B] = apexes, split = Math.floor(rimN / 2);
+      for (let i = 0; i < rimN; i++) tris.push([rim[i], rim[(i + 1) % rimN], i < split ? A : B]);
+      tris.push([rim[split], A, B]);
+      tris.push([rim[0], B, A]);
+    }
+    const cen = rim.concat(apexes).reduce((s, q) => [s[0] + q[0], s[1] + q[1], s[2] + q[2]], [0, 0, 0]).map(v => v / (rimN + apexes.length));
+    const placed = tris.map(([a, b, c]) => {
       const cenT = [(a[0] + b[0] + c[0]) / 3 - cen[0], (a[1] + b[1] + c[1]) / 3 - cen[1], (a[2] + b[2] + c[2]) / 3 - cen[2]];
       const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      tris.push(nx * cenT[0] + ny * cenT[1] + nz * cenT[2] < 0 ? [a, c, b] : [a, b, c]);
-    };
-    for (let i = 0; i < p.sides; i++) {
-      const j = (i + 1) % p.sides;
-      addTri(bottoms[i], bottoms[j], mids[j]);                          // below-rock band, two tris
-      addTri(bottoms[i], mids[j], mids[i]);
-      addTri(mids[i], mids[j], tops[j]);                                // above-rock band, two tris
-      addTri(mids[i], tops[j], tops[i]);
-      addTri(tops[i], tops[j], [0, 0, apexZ]);                          // roof facet
+      return nx * cenT[0] + ny * cenT[1] + nz * cenT[2] < 0 ? [a, c, b] : [a, b, c];
+    });
+    const a0 = rng() * TAU, cos = Math.cos(a0), sin = Math.sin(a0);
+    for (const [a, b, c] of placed) flushTri(placeVec(a, p, cos, sin), placeVec(b, p, cos, sin), placeVec(c, p, cos, sin), facetColor(p.color, rng, ore, p.shade));
+  };
+  for (const p of pieces) emitShell(p);
+  const piecesTris = pArr.length / 9;
+  // one dark ribbon under the shell pieces so no wall shows between them
+  const emitRibbon = (infoFn, halfFn, nSeg) => {
+    const prof = [];
+    for (let i = 0; i <= nSeg; i++) {
+      const t = i / nSeg, inf = infoFn(t), hw = halfFn(t) * (.88 + rng() * .24);
+      prof.push([
+        [inf.x + inf.nx * hw + (rng() - .5) * .05, inf.y + inf.ny * hw + (rng() - .5) * .05, -.07 - rng() * .02],
+        [inf.x + (rng() - .5) * .07, inf.y + (rng() - .5) * .07, .012 + rng() * .02],
+        [inf.x - inf.nx * hw + (rng() - .5) * .05, inf.y - inf.ny * hw + (rng() - .5) * .05, -.07 - rng() * .02],
+      ]);
     }
-    const cos = Math.cos(p.rot), sin = Math.sin(p.rot);
-    for (const [a, b, c] of tris) flushTri(placeVec(a, p, cos, sin), placeVec(b, p, cos, sin), placeVec(c, p, cos, sin), facetColor(p.color, rng, ore, p.shade));
-  }
+    for (let i = 0; i < nSeg; i++) {
+      const [L0, C0, R0] = prof[i], [L1, C1, R1] = prof[i + 1];
+      for (const tri of [[L0, C0, C1], [L0, C1, L1], [C0, R0, R1], [C0, R1, C1]]) {
+        const u = [tri[1][0] - tri[0][0], tri[1][1] - tri[0][1], tri[1][2] - tri[0][2]], v = [tri[2][0] - tri[0][0], tri[2][1] - tri[0][1], tri[2][2] - tri[0][2]];
+        const nz = u[0] * v[1] - u[1] * v[0];
+        const col = ribbonColor(rng, ore);
+        if (nz >= 0) flushTri(tri[0], tri[1], tri[2], col); else flushTri(tri[0], tri[2], tri[1], col);
+      }
+    }
+  };
+  emitRibbon(mainInfo, mainHalf, 23);
+  for (const b of branches) emitRibbon(b.path, b.half, 3);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pArr, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nArr, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(cArr, 3));
+  g.userData.seams = seams;                                    // main seam first, then branches
+  g.userData.piecesTris = piecesTris;                           // how many leading triangles are shell pieces
   g.computeBoundingBox();
   g.computeBoundingSphere();
   return g;

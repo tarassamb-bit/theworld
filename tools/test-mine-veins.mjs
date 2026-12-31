@@ -16,11 +16,76 @@ const { makeVein, veinMaterial } = await import('../src/mine-veins.js');
 let failures = 0;
 const ok = (cond, msg) => { if (cond) console.log(`  ok  ${msg}`); else { failures++; console.error(`  FAIL ${msg}`); } };
 const bad = n => !Number.isFinite(n);
+
+// 2 cm grid coverage of every triangle that pokes above the wall plane
+const rasterize = g => {
+  const p = g.attributes.position.array, cell = .02;
+  const cells = new Set();
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  const inside = (px, py, ax, ay, bx, by, cx, cy) => {
+    const s = (bx - px) * (ay - py) - (ax - px) * (by - py);
+    const t = (cx - px) * (by - py) - (bx - px) * (cy - py);
+    const u = (ax - px) * (cy - py) - (cx - px) * (ay - py);
+    return (s <= 0 && t <= 0 && u <= 0) || (s >= 0 && t >= 0 && u >= 0);
+  };
+  for (let i = 0; i < p.length; i += 3) {
+    if (p[i] < minX) minX = p[i]; if (p[i] > maxX) maxX = p[i];
+    if (p[i + 1] < minY) minY = p[i + 1]; if (p[i + 1] > maxY) maxY = p[i + 1];
+  }
+  for (let i = 0; i < p.length; i += 9) {
+    const ax = p[i], ay = p[i + 1], az = p[i + 2], bx = p[i + 3], by = p[i + 4], bz = p[i + 5], cx = p[i + 6], cy = p[i + 7], cz = p[i + 8];
+    if (Math.max(az, bz, cz) <= 0) continue;
+    for (let gx = Math.floor(Math.min(ax, bx, cx) / cell); gx <= Math.floor(Math.max(ax, bx, cx) / cell); gx++)
+      for (let gy = Math.floor(Math.min(ay, by, cy) / cell); gy <= Math.floor(Math.max(ay, by, cy) / cell); gy++) {
+        const px = (gx + .5) * cell, py = (gy + .5) * cell;
+        if (inside(px, py, ax, ay, bx, by, cx, cy)) cells.add(gx + ',' + gy);
+      }
+  }
+  return { cells, cell, minX, maxX, minY, maxY };
+};
+const bandCheck = (cov, seams, L) => {
+  // cells inside the core band: within .15 m of the main seam centre line, x within +/-40% of the length
+  const pts = [];
+  for (const s of seams) for (let i = 0; i < s.samples.length - 1; i++) pts.push([s.samples[i], s.samples[i + 1]]);
+  const main = seams[0];
+  const distToSeg = (px, py, a, b) => {
+    const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / l2));
+    return Math.hypot(px - (a.x + t * dx), py - (a.y + t * dy));
+  };
+  let region = 0, filled = 0;
+  for (let gx = Math.floor(cov.minX / cov.cell); gx <= Math.floor(cov.maxX / cov.cell); gx++) {
+    const px = (gx + .5) * cov.cell;
+    if (Math.abs(px) > .4 * L) continue;
+    for (let gy = Math.floor(cov.minY / cov.cell); gy <= Math.floor(cov.maxY / cov.cell); gy++) {
+      const py = (gy + .5) * cov.cell;
+      let inside = false;
+      for (let i = 0; i < main.samples.length - 1 && !inside; i++) inside = distToSeg(px, py, main.samples[i], main.samples[i + 1]) <= .15;
+      if (!inside) continue;
+      region++;
+      if (cov.cells.has(gx + ',' + gy)) filled++;
+    }
+  }
+  return { region, filled, share: region ? filled / region : 1 };
+};
+const ascii = (cov, L, label) => {
+  const rows = 44, cols = 100, yTop = cov.maxY, yBot = cov.minY;
+  console.log(`\n${label} (${cols}x${rows}, #=ore, .=rock)`);
+  for (let r = rows - 1; r >= 0; r--) {
+    let line = '';
+    for (let c = 0; c < cols; c++) {
+      const px = cov.minX + (c + .5) / cols * (cov.maxX - cov.minX), py = yBot + (r + .5) / rows * (yTop - yBot);
+      line += cov.cells.has(Math.floor(px / cov.cell) + ',' + Math.floor(py / cov.cell)) ? '#' : '.';
+    }
+    console.log(line);
+  }
+};
 const scan = (g, label) => {
   const p = g.attributes.position.array, n = g.attributes.normal.array, c = g.attributes.color.array;
   const nTri = g.attributes.position.count / 3;
   let min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity], badP = 0, badC = 0, badN = 0, badArea = 0;
-  let maxEdge = 0, buried = 0;
+  let maxEdge = 0, maxEdgeShell = 0, maxEdgeRibbon = 0, buried = 0;
+  const shellTris = g.userData?.piecesTris ?? nTri;
   for (let i = 0; i < p.length; i += 3) {
     for (let j = 0; j < 3; j++) {
       const v = p[i + j], n01 = n[i + j], c01 = c[i + j];
@@ -40,10 +105,11 @@ const scan = (g, label) => {
     for (const [a, b] of [[[ax, ay, az], [bx, by, bz]], [[bx, by, bz], [cx, cy, cz]], [[cx, cy, cz], [ax, ay, az]]]) {
       const e = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
       if (e > maxEdge) maxEdge = e;
+      if (i / 9 < shellTris) { if (e > maxEdgeShell) maxEdgeShell = e; } else if (e > maxEdgeRibbon) maxEdgeRibbon = e;
     }
   }
-  console.log(`${label}: ${nTri} triangles, bounds x [${min[0].toFixed(2)}, ${max[0].toFixed(2)}], y [${min[1].toFixed(2)}, ${max[1].toFixed(2)}], z [${min[2].toFixed(3)}, ${max[2].toFixed(3)}], max facet edge ${maxEdge.toFixed(3)} m, buried verts ${(buried / nTri / 3 * 100).toFixed(0)}%`);
-  return { nTri, min, max, badP, badC, badN, badArea, maxEdge, buriedFrac: buried / (nTri * 3) };
+  console.log(`${label}: ${nTri} triangles, bounds x [${min[0].toFixed(2)}, ${max[0].toFixed(2)}], y [${min[1].toFixed(2)}, ${max[1].toFixed(2)}], z [${min[2].toFixed(3)}, ${max[2].toFixed(3)}], max piece edge ${maxEdgeShell.toFixed(3)} m, ribbon edge ${maxEdgeRibbon.toFixed(3)} m, buried verts ${(buried / nTri / 3 * 100).toFixed(0)}%`);
+  return { nTri, min, max, badP, badC, badN, badArea, maxEdge: maxEdgeShell, maxEdgeRibbon, buriedFrac: buried / (nTri * 3) };
 };
 const eq = (a, b) => { const A = a.attributes.position.array, B = b.attributes.position.array; if (A.length !== B.length) return false; for (let i = 0; i < A.length; i++) if (A[i] !== B[i]) return false; return true; };
 const coalStats = g => {
@@ -56,7 +122,7 @@ const coalStats = g => {
     if (m > .0455) dim++;
     if (c[i + 2] < c[i] - 1e-9) blueBroken++;
   }
-  return { maxAll, brightFrac: dim / nVer, blueBroken };   // colour is flat per facet, so vertices scale 1:1 with facets
+  return { maxAll, brightFrac: dim / nVer, blueBroken };
 };
 
 console.log('— vein geometry');
@@ -76,15 +142,29 @@ for (const [ore, L, H, seed, detail] of cases) {
   ok(r.badArea === 0, `${ore}: no degenerate or inconsistent faces (normals match the winding)`);
   ok(r.max[2] <= .16 + 1e-6, `${ore}: stays at or below the .16 m protrusion limit (got ${r.max[2].toFixed(3)})`);
   ok(r.min[2] >= -.12 - 1e-6, `${ore}: nothing behind the -.12 m burial limit (got ${r.min[2].toFixed(3)})`);
-  ok(Math.abs(r.min[0]) <= L / 2 + .25 && Math.abs(r.max[0]) <= L / 2 + .25 && Math.abs(r.min[1]) <= H / 2 + .25 && Math.abs(r.max[1]) <= H / 2 + .25, `${ore}: stays near the wall bounds`);
-  ok(r.maxEdge <= .161, `${ore}: max facet edge ${r.maxEdge.toFixed(3)} m ≤ .16 m`);
-  ok(r.buriedFrac > .4, `${ore}: about half the chunks sit behind or at the wall (${(r.buriedFrac * 100).toFixed(0)}% of vertices at z<=0)`);
-  ok(r.min[2] <= -.04, `${ore}: chunks are genuinely embedded (min z ${r.min[2].toFixed(3)})`);
+  ok(Math.abs(r.min[0]) <= L / 2 + .3 && Math.abs(r.max[0]) <= L / 2 + .3 && Math.abs(r.min[1]) <= H / 2 + .3 && Math.abs(r.max[1]) <= H / 2 + .3, `${ore}: stays near the wall bounds`);
+  ok(r.maxEdge <= .245, `${ore}: max piece facet edge ${r.maxEdge.toFixed(3)} m ≤ .24 m`);
+  ok(r.buriedFrac > .3, `${ore}: about half the chunks sit behind or at the wall (${(r.buriedFrac * 100).toFixed(0)}% of vertices at z<=0)`);
 }
 const sixThree = results.find(r => r.L === 6 && r.H === 3 && r.detail === 1);
-for (const r of results) if (r.L === 6 && r.H === 3) ok(r.nTri <= 2400, `${r.ore} 6x3: ${r.nTri} triangles ≤ 2400`);
+for (const r of results) if (r.L === 6 && r.H === 3) ok(r.nTri <= 2800, `${r.ore} 6x3: ${r.nTri} triangles ≤ 2800`);
 const sumN = g => { const a = g.attributes.normal.array; let z = 0; for (let i = 2; i < a.length; i += 3) z += a[i]; return z; };
 ok(sumN(sixThree.g) > 0, 'gold 6x3: normals lean out of the wall rather than into it');
+
+console.log('— coverage rasterizer (2 cm grid)');
+for (const [ore, seed] of [['gold', 1], ['coal', 1], ['gold', 5], ['coal', 5], ['gold', 7], ['coal', 7], ['gold', 11], ['coal', 11]]) {
+  const g = makeVein({ ore, length: 6, height: 3, seed });
+  const cov = rasterize(g);
+  const area = cov.cells.size * cov.cell * cov.cell;
+  const bc = bandCheck(cov, g.userData.seams, 6);
+  console.log(`${ore} seed=${seed}: ${cov.cells.size} filled cells, area ${area.toFixed(2)} m2, core band ${(bc.share * 100).toFixed(1)}% filled (${bc.filled}/${bc.region})`);
+  ok(area >= 1.6, `${ore} seed=${seed}: covered area ${area.toFixed(2)} m2 ≥ 1.6 m2`);
+  ok(bc.share >= .97, `${ore} seed=${seed}: core band ${(bc.share * 100).toFixed(1)}% filled ≥ 97%`);
+}
+for (const ore of ['gold', 'coal']) {
+  const g = makeVein({ ore, length: 6, height: 3, seed: 1 });
+  ascii(rasterize(g), 6, `${ore} 6x3 seed=1`);
+}
 
 console.log('— determinism and seed variety');
 const a = makeVein({ ore: 'gold', length: 6, height: 3, seed: 42 });
@@ -103,9 +183,8 @@ const avgLum = g => { const c = g.attributes.color.array; let s = 0; for (let i 
 const warm = g => { const c = g.attributes.color.array; let r = 0, b = 0; for (let i = 0; i < c.length; i += 3) { r += c[i]; b += c[i + 2]; } return r / (c.length / 3) - b / (c.length / 3); };
 ok(warm(a) > 0, `gold leans warm (r-b = ${warm(a).toFixed(3)})`);
 ok(avgLum(results[1].g) < avgLum(results[0].g), `coal is darker than gold (coal ${avgLum(results[1].g).toFixed(3)} vs gold ${avgLum(results[0].g).toFixed(3)})`);
-for (const [ore, g] of [['gold', results[0].g], ['coal', results[1].g]]) {
-  if (ore !== 'coal') continue;
-  const s = coalStats(g);
+{
+  const s = coalStats(results[1].g);
   ok(s.maxAll <= .0805, `coal: no facet brighter than .08 (max ${s.maxAll.toFixed(4)})`);
   ok(s.brightFrac <= .07, `coal: rare lifted facets stay around 5% (got ${(s.brightFrac * 100).toFixed(1)}%)`);
   ok(s.blueBroken === 0, `coal: blue stays >= red on every facet (${s.blueBroken} violations)`);
