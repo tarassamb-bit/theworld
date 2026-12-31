@@ -168,16 +168,36 @@ export function buildPlaces(U, scene) {
   // Its own random numbers, so that nothing else on the island moves.
   const furnish = (f, seed) => { const old = R; R = w.rng(seed); const k = new Kit(); f(k); out(k); R = old; };
   // a picket fence around every cottage garden, with an open gate where the path comes in
-  const plots = [], fences = k => {
-    const X = 3.75, FRONT = 6.35, BACK = -7, GATE = 1.4, PAINT = ['#f6f1e6', '#f6f1e6', '#e9dcc0', '#a57b50', '#8fb0a8'];
-    const inside = (x, z, own) => plots.some(([a, b, r], i) => { if (i === own) return false; const dx = x - a, dz = z - b, u = dx * Math.cos(r) - dz * Math.sin(r), v = dx * Math.sin(r) + dz * Math.cos(r); return Math.abs(u) < X - .05 && v < FRONT - .05 && v > BACK + .05; });
+  const spacing = 11.6, plots = [];
+  const fences = k => {
+    const fenced = [];
+    const X = spacing / 2, FRONT = 6.35, BACK = -7, GATE = 1.4, PAINT = ['#f6f1e6', '#f6f1e6', '#e9dcc0', '#a57b50', '#8fb0a8'];
+    // Each shared boundary owns one pair of corner points, even on bends.
+    const gardens = plots.map(([x,z,ry]) => [-X,X].map(u => [
+      at(x,z,ry,u,FRONT), at(x,z,ry,u,BACK)
+    ]));
+    plots.forEach(([x,z,ry,previous],i) => {
+      if (!previous) return;
+      const right = (previous[0]-x)*Math.cos(ry) - (previous[1]-z)*Math.sin(ry) > 0 ? 1 : 0;
+      const edge = gardens[i][right], other = gardens[i-1][1-right];
+      for (let j=0; j<2; j++) {
+        const [a,b] = edge[j], [c,d] = other[j];
+        edge[j] = other[j] = [(a+c)/2,(b+d)/2];
+      }
+      edge.shared = true;
+    });
     plots.forEach(([x, z, ry], own) => {
       const color = PAINT[own * 3 % 5], P = (u, v) => at(x, z, ry, u, v);
-      const clear = (a, b) => w.roadAt(a, b) < 130 && w.paveAt(a, b) < 170 && !inside(a, b, own) && !w.collide({ x: a, z: b, y: Y(a, b) + .1 }, .1);
-      for (const [a, b] of [[[-X, FRONT], [-GATE, FRONT]], [[GATE, FRONT], [X, FRONT]], [[X, FRONT], [X, BACK]], [[X, BACK], [-X, BACK]], [[-X, BACK], [-X, FRONT]]]) {
-        const length = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.round(length / 1.95), L = length / n, yaw = ry + Math.atan2(-(b[1] - a[1]), b[0] - a[0]);
-        for (let i = 0; i < n; i++) {
-          const q = t => P(w.lerp(a[0], b[0], (i + t) / n), w.lerp(a[1], b[1], (i + t) / n)), p0 = q(0), p1 = q(1), m = q(.5);
+      const clear = (a,b) => w.roadAt(a,b)<130 && w.paveAt(a,b)<170 && !w.collide({x:a,z:b,y:Y(a,b)+.1},.1);
+      const [left,right] = gardens[own];
+      const edges = [[left[0],P(-GATE,FRONT)], [P(GATE,FRONT),right[0]], [left[1],right[1]]];
+      for (const edge of [left,right]) if (!edge.shared) edges.push(edge);
+      for (const [a,b] of edges) {
+        const length = Math.hypot(b[0]-a[0],b[1]-a[1]), n = Math.max(1,Math.round(length/1.95));
+        const L = length/n, yaw = Math.atan2(a[1]-b[1],b[0]-a[0]);
+        for (let i=0; i<n; i++) {
+          const q = t => [w.lerp(a[0],b[0],(i+t)/n),w.lerp(a[1],b[1],(i+t)/n)];
+          const p0=q(0), p1=q(1), m=q(.5);
           if (!clear(...q(.1)) || !clear(...m) || !clear(...q(.9))) continue;
           const y0 = Y(...p0), y1 = Y(...p1);
           for (const h of [.32, .72]) k.beam(color, [p0[0], y0 + h, p0[1]], [p1[0], y1 + h, p1[1]], .035, { n: 4 });
@@ -195,9 +215,9 @@ export function buildPlaces(U, scene) {
     });
     // only now make them solid, so that one garden's fence does not hide the next one's
     for (const [x, z, half, yaw, y] of fenced) w.addBox(x, z, half, .07, yaw, y - .5, y + .95);
-  }, fenced = [];
-  // Cottages wall to wall: walk along both sides of every lane and only stop for a street, a square or the river.
-  const terraces = (k, max, ok, centre) => {
+  };
+  // Detached cottages share garden boundaries along each side of the lane.
+  const cottageRows = (k, max, ok, centre) => {
     const near = l => { let m = 1e9; for (let i = 0; i < l.p.length; i += 2) m = Math.min(m, Math.hypot(l.p[i] - centre[0], l.p[i + 1] - centre[1])); return m; };
     const lanes = D.lines.filter(l => (l.t === 'street' || l.t === 'road') && near(l) < 150).map(l => { let far = 0; for (let i = 0; i < l.p.length; i += 2) far = Math.max(far, Math.hypot(l.p[i] - centre[0], l.p[i + 1] - centre[1])); return [far < 100 ? 0 : 1, near(l), l]; }).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(a => a[2]);
     let made = 0;
@@ -209,16 +229,16 @@ export function buildPlaces(U, scene) {
         const dir = j => { const a = Math.max(0, Math.min(l.p.length - 4, j)); return Math.atan2(l.p[a + 2] - l.p[a], l.p[a + 3] - l.p[a + 1]); }, d0 = dir(i - 2), d1 = dir(i), d2 = dir(i + 2), mid = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
         for (let t = 0; t < q; t += .1) {
           const f = t / q, h = f < .5 ? mid(d0, d1, .5 + f) : mid(d1, d2, f - .5), x0 = px + dx * f, z0 = pz + dz * f, o = side * (l.w + 9), x = x0 - Math.cos(h) * o, z = z0 + Math.sin(h) * o;
-          if (last && Math.hypot(last[0] - x, last[1] - z) < 7.5) continue;
-          if (Math.hypot(x - centre[0], z - centre[1]) > (centre === SQUARE ? 138 : 175) || !ok(x, z) || !w.isFree(x, z, 5.65) || w.riverDist(x, z) < 32 || used.some(u => Math.hypot(u[0] - x, u[1] - z) < 11.6) || run.some(u => u !== last && Math.hypot(u[0] - x, u[1] - z) < 7.4)) continue;
+          if (last && Math.hypot(last[0] - x, last[1] - z) < spacing) continue;
+          if (Math.hypot(x - centre[0], z - centre[1]) > 175 || !ok(x, z) || !w.isFree(x, z, 5.65) || w.riverDist(x, z) < 32 || used.some(u => Math.hypot(u[0] - x, u[1] - z) < spacing) || run.some(u => u !== last && Math.hypot(u[0] - x, u[1] - z) < spacing)) continue;
           let bad = 0, lo = 1e9, hi = -1e9;
           for (let j = 0; j < 12; j++) for (const r of [4, 5.4]) { const a = x + Math.cos(j * .524) * r, b = z + Math.sin(j * .524) * r, y = Y(a, b); bad += w.roadAt(a, b) + w.paveAt(a, b); lo = Math.min(lo, y); hi = Math.max(hi, y); }
           if (bad || hi - lo > 3.6 || lo < 2.5) continue;
           last = [x, z, Math.atan2(x0 - x, z0 - z)]; run.push(last);
         }
       }
-      // a house standing all alone would only make a new gap
-      const joined = run.filter((a, i) => [run[i - 1], run[i + 1]].some(b => b && Math.hypot(a[0] - b[0], a[1] - b[1]) < 9));
+      // Break at intersections and keep neighbouring plots paired.
+      const joined = run.filter((a, i) => [run[i - 1], run[i + 1]].some(b => b && Math.hypot(a[0] - b[0], a[1] - b[1]) < spacing + 2));
       if (centre !== SQUARE && joined.length > 10) {
         const distance = ([x,z]) => Math.hypot(x-centre[0],z-centre[1]);
         let best=0;
@@ -227,10 +247,14 @@ export function buildPlaces(U, scene) {
         joined.length=10;
       }
       if (made + joined.length > max) joined.length = Math.max(0, max - made);
+      let previous = null;
       for (const [x, z, ry] of joined) {
         used.push([x, z]); if (w.matAt(x, z) === w.FARM) w.clearPlot(x, z);
         build(k, x, z, ry, cottage, 5.8, ['#eee4d0', '#dbc9ab', '#f2ebdf', '#d4c6b6', '#e3cdb0'][made % 5], TILE[made % TILE.length], ['#365b52', '#72463d', '#375066', '#7a6a35'][made % 4], made % 3);
-        const [hx, hz] = at(x, z, ry, 0, 5.2); homes.push({ x: hx, z: hz, ry, row: true }); plots.push([x, z, ry]);
+        const [hx, hz] = at(x, z, ry, 0, 5.2); homes.push({ x: hx, z: hz, ry, row: true });
+        const connected = previous && Math.hypot(previous[0]-x,previous[1]-z)<spacing+2 && Math.cos(previous[2]-ry)>.9;
+        plots.push([x,z,ry,connected ? previous : null]);
+        previous = [x,z,ry];
         w.pave([...at(x, z, ry, 0, 3.2), ...at(x, z, ry, 0, 8.8)], 1.1);
         if (made % 2) w.wishes.push([pick(['oak2', 'ash', 'umbrella']), ...at(x, z, ry, 0, -5.6), .6 + .07 * (made % 4)]);
         made++;
@@ -257,7 +281,7 @@ export function buildPlaces(U, scene) {
     for (const [x, z, ry] of c) { if (made >= n && ex >= more.length) break; if (used.some(o => Math.hypot(o[0] - x, o[1] - z) < 19.5) || !w.isFree(x, z, 8) || w.riverDist(x, z) < 32 || (ok && !ok(x, z))) continue; let bad = 0, lo = 1e9, hi = -1e9; for (let i = 0; i < 12; i++) for (const r of [4,7]) { const a = x + Math.cos(i * .524) * r, b = z + Math.sin(i * .524) * r; bad += w.roadAt(a, b) + w.paveAt(a, b); const h = Y(a, b); lo = Math.min(lo, h); hi = Math.max(hi, h); } if (bad || hi - lo > 3.6 || lo < 2.5) continue;
       used.push([x, z]); tot++;
       if ((tot % 5 < 3 || ex >= more.length) && made < n) house(k, x, z, ry, made++); else { const m = more[ex++]; if (!m) continue; build(k, x, z, ry, OTHER[m], m === 'shed' ? 6 : 8.5); if (m === 'shop') spot('shop', ...at(x, z, ry, 1, 6.4), ry); w.wishes.push([pick(['oak', 'ash', 'oak2', 'umbrella']), ...at(x, z, ry, pick([-8, 8]), -8), .7 + R() * .3], ['bush', ...at(x, z, ry, 6.5, 4), .7]); if (m !== 'shop') for (let i = 0; i < 5; i++) { const [a, b] = at(x, z, ry, 6.6 + R() * 1.6, -4 + i * 1.3), y = Y(a, b); if (!w.roadAt(a, b)) k.box(WOOD[i % 3], a, y - .1, b, 1, .8, 1, { r: [0, ry + R(), 0] }); } } }
-    if (centre) made = terraces(k, n, ok, centre);
+    if (centre) made = cottageRows(k, n, ok, centre);
     if (n) furnish(q => life.furnish(q, centre === SQUARE ? 'main' : cx > 0 ? 'east' : 'west', cx, cz, Math.min(rad, 260)), 901);
     for (const l of D.lines) if (types.includes(l.t)) for (let i = 6; i < l.p.length - 2; i += 6) { const x = l.p[i], z = l.p[i + 1]; if (Math.hypot(x - cx, z - cz) > rad + 40) continue; const dx = l.p[i + 2] - x, dz = l.p[i + 3] - z, q = Math.hypot(dx, dz), s = i % 12 < 6 ? 1 : -1, a = x - dz / q * s * (l.w + 1.6), b = z + dx / q * s * (l.w + 1.6); if (w.isFree(a, b, 1) && w.roadAt(a, b) < 60 && w.paveAt(a, b) < 40 && w.riverDist(a, b) > 16) lamp(k, a, b); }
     if (n) furnish(q => life.doorPaths(q, cx, cz, Math.min(rad, 260)), 902);
