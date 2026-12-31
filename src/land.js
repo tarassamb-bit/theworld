@@ -79,7 +79,7 @@ vec3 rockSide(float l,vec3 q,vec3 dx,vec3 dy,vec3 bw,float s,out vec3 nn){ vec3 
   float spark=pow(vn(p*47.+tn.xz*3.),9.)*dune;
   col+=vec3(1.,.92,.72)*spark*sandW*.55;
   // wet sand is smoother: the ripple normal nearly dies in the damp band
-  tn.xz+=vec2(cos(ph),cos(vW.x*.32-vW.z*1.05+n2*5.+.5)*.55)*sandW*.62*nearF*(1.-wet*.8);
+  tn.xz+=vec2(cos(ph),cos(vW.x*.32-vW.z*1.05+n2*5.+.5)*.55)*sandW*.09*nearF*(1.-wet*.8);
  }
  col*=mix(1.,.45,smoothstep(.0,.8,can)*(1.-.62*nearF)); col*=mix(1.,.72,shore*smoothstep(1.3,.1,vW.y)*step(.0,vW.y));
  if(vW.y<.1){ vec3 bed=mix(col*.8,C(58.,84.,60.),smoothstep(.5,.72,fbm(p*.03+9.))*smoothstep(-1.,-5.,vW.y)); col=bed*mix(1.,.40,smoothstep(-3.,-28.,vW.y)); }
