@@ -3,7 +3,7 @@ export function makeSound() {
   let x, master, on = true, analyser;
   const nodes = {};
 
-  function clamp(v, a = 0, b = 1) { return Math.max(a, Math.min(b, v)); }
+  function clampGain(v) { return Math.max(0, Math.min(1, v)); }
   function lerp(a, b, t) { return a + (b - a) * t; }
 
   // Persisted mute state
@@ -29,21 +29,25 @@ export function makeSound() {
     });
     src.buffer = buf; src.loop = true;
     const filter = x.createBiquadFilter();
-    filter.type = type === 'electric' ? 'lowpass' : 'bandpass';
-    filter.frequency.value = type === 'electric' ? 200 : 120;
-    filter.Q.value = type === 'electric' ? 0.5 : 3;
+    if (type === 'boat') {
+      filter.type = 'lowpass'; filter.frequency.value = 180; filter.Q.value = 2;
+    } else if (type === 'fast') {
+      filter.type = 'bandpass'; filter.frequency.value = 100; filter.Q.value = 4;
+    } else {
+      filter.type = 'bandpass'; filter.frequency.value = 110; filter.Q.value = 3;
+    }
     const gain = x.createGain(); gain.gain.value = 0;
     const distort = type === 'fast' ? x.createWaveShaper() : null;
     if (distort) {
       const curve = new Float32Array(4096);
       for (let i = 0; i < 4096; i++) {
-        const x = (i - 2048) / 2048;
-        curve[i] = Math.tanh(x * 3) * 0.6;
+        const v = (i - 2048) / 2048;
+        curve[i] = Math.tanh(v * 3) * 0.6;
       }
       distort.curve = curve; distort.oversample = '2x';
     }
     const chain = distort ? [src, filter, distort, gain] : [src, filter, gain];
-    chain.reduce((a, b) => a.connect(b), x).connect(master);
+    chain.reduce((a, b) => a.connect(b)).connect(master);
     src.start();
     return { src, filter, gain, distort, type };
   };
@@ -77,15 +81,14 @@ export function makeSound() {
     const filter = x.createBiquadFilter();
     filter.type = 'bandpass'; filter.frequency.value = 600; filter.Q.value = 2;
     gain.connect(filter).connect(master);
-    return { gain, filter, buffer: splashBuffer(), playing: false, cooldown: 0 };
+    return { gain, filter, buffer: splashBuffer(), cooldown: 0 };
   };
 
   const makeWind = () => {
     const src = x.createBufferSource();
     const buf = noiseBuffer(4, (i, n) => {
-      let l = 0;
-      for (let j = 0; j <= i; j++) l = (l + 0.02 * (Math.random() * 2 - 1)) / 1.02;
-      return l * 2;
+      const t = i / n;
+      return (Math.random() * 2 - 1) * (0.5 + 0.5 * Math.sin(t * Math.PI * 20));
     });
     src.buffer = buf; src.loop = true;
     const filter = x.createBiquadFilter();
@@ -191,14 +194,30 @@ export function makeSound() {
 
     getAnalyser() { return analyser; },
 
+    // Debug getters for verification
+    getEngineGain() { return nodes.engine ? nodes.engine.gain.gain.value : 0; },
+    getEngineFreq() { return nodes.engine ? nodes.engine.filter.frequency.value : 0; },
+    getDriftGain() { return nodes.drift ? nodes.drift.gain.gain.value : 0; },
+    getSandHissGain() { return nodes.sandHiss ? nodes.sandHiss.gain.gain.value : 0; },
+    getSplashGain() { return nodes.splash ? nodes.splash.gain.gain.value : 0; },
+    getWindGain() { return nodes.wind ? nodes.wind.gain.gain.value : 0; },
+    getWindFreq() { return nodes.wind ? nodes.wind.filter.frequency.value : 0; },
+    getSeaGain() { return nodes.sea ? nodes.sea.gain.value : 0; },
+    getWaterGain() { return nodes.water ? nodes.water.gain.value : 0; },
+    getMasterGain() { return master ? master.gain.value : 0; },
+
     update(dt, t, s) {
       if (!x) return;
       const ct = x.currentTime;
-      const set = (param, val, time = 0.15) => param.setTargetAtTime(clamp(val), ct, time);
+      const setGain = (param, val, time = 0.15) => param.setTargetAtTime(clampGain(val), ct, time);
+      const setFreq = (param, val, time = 0.15) => param.setTargetAtTime(Math.max(20, Math.min(20000, val)), ct, time);
 
-      // Ensure engine matches current vehicle
-      const wantEngine = s.ride && s.rideType === 'car';
-      const engineType = s.ride && s.rideFast ? 'fast' : s.ride && s.rideElectric ? 'electric' : 'normal';
+      // Engine: follows throttle and speed with gear steps for cars, steady for boats
+      // rideType 'car' or 'boat', rideFast for pink car
+      const wantEngine = s.ride && (s.rideType === 'car' || s.rideType === 'boat');
+      const isFast = s.ride && s.rideFast === true;
+      const isBoat = s.ride && s.rideType === 'boat';
+      const engineType = isFast ? 'fast' : isBoat ? 'boat' : 'normal';
       if (wantEngine && (!nodes.engine || nodes.engine.type !== engineType)) {
         if (nodes.engine) { nodes.engine.gain.gain.cancelScheduledValues(ct); nodes.engine.gain.gain.setTargetAtTime(0, ct, 0.1); nodes.engine.src.stop(ct + 0.2); }
         nodes.engine = makeEngine(engineType);
@@ -209,36 +228,43 @@ export function makeSound() {
         nodes.engine = null;
       }
 
-      // Engine: follows throttle and speed with gear steps
       if (nodes.engine) {
         const e = nodes.engine;
-        const speed = Math.abs(s.rideV || 0);
-        const throttle = s.rideThrottle || 0;
-        const idle = throttle === 0 ? 0.15 : 0;
-        const gearSteps = [0, 25, 45, 65, 85]; // km/h gear change points
-        let gear = 0;
-        for (let i = gearSteps.length - 1; i >= 0; i--) if (speed >= gearSteps[i]) { gear = i; break; }
-        const targetRPM = idle + throttle * 0.85 + gear * 0.15;
-        set(e.gain.gain, e.type === 'electric' ? targetRPM * 0.25 : targetRPM * 0.35);
-        const baseFreq = e.type === 'electric' ? 180 : e.type === 'fast' ? 100 : 110;
-        const freq = baseFreq + speed * (e.type === 'fast' ? 1.8 : e.type === 'electric' ? 0.8 : 1.2) + gear * 25;
-        set(e.filter.frequency, freq, 0.1);
-        if (e.distort) e.distort.curve = e.distort.curve; // keep reference
+        const speedMs = Math.abs(s.rideV || 0);
+        const speedKmh = speedMs * 3.6;
+        const throttle = Math.abs(s.rideThrottle || 0);
+        if (e.type === 'boat') {
+          // Boat: steady motor sound based on speed
+          setGain(e.gain.gain, 0.2 + speedKmh * 0.008);
+          setFreq(e.filter.frequency, 100 + speedKmh * 0.5, 0.2);
+        } else {
+          // Car: gear steps
+          const idle = throttle === 0 ? 0.15 : 0;
+          const gearSteps = [0, 25, 45, 65, 85];
+          let gear = 0;
+          for (let i = gearSteps.length - 1; i >= 0; i--) if (speedKmh >= gearSteps[i]) { gear = i; break; }
+          const targetRPM = idle + throttle * 0.85 + gear * 0.15;
+          const gainMult = e.type === 'fast' ? 0.4 : 0.35;
+          setGain(e.gain.gain, targetRPM * gainMult);
+          const baseFreq = e.type === 'fast' ? 100 : 110;
+          const freq = baseFreq + speedKmh * (e.type === 'fast' ? 1.8 : 1.2) + gear * 25;
+          setFreq(e.filter.frequency, freq, 0.1);
+        }
       }
 
       // Drift screech or sand hiss
       const onSand = s.rideOnSand || false;
       const drifting = s.rideDrift > 0.3 && Math.abs(s.rideSlide || 0) > 1.5 && s.rideOnGround;
       if (drifting && !onSand) {
-        set(nodes.drift.gain.gain, clamp((s.rideDrift || 0) * Math.abs(s.rideSlide || 0) * 0.02, 0, 0.35));
-        set(nodes.drift.filter.frequency, 2800 + Math.abs(s.rideSlide || 0) * 200, 0.1);
-        set(nodes.sandHiss.gain.gain, 0);
+        setGain(nodes.drift.gain.gain, clampGain((s.rideDrift || 0) * Math.abs(s.rideSlide || 0) * 0.02));
+        setFreq(nodes.drift.filter.frequency, 2800 + Math.abs(s.rideSlide || 0) * 200, 0.1);
+        setGain(nodes.sandHiss.gain.gain, 0);
       } else if (drifting && onSand) {
-        set(nodes.sandHiss.gain.gain, clamp((s.rideDrift || 0) * Math.abs(s.rideSlide || 0) * 0.015, 0, 0.15));
-        set(nodes.drift.gain.gain, 0);
+        setGain(nodes.sandHiss.gain.gain, clampGain((s.rideDrift || 0) * Math.abs(s.rideSlide || 0) * 0.015));
+        setGain(nodes.drift.gain.gain, 0);
       } else {
-        set(nodes.drift.gain.gain, 0);
-        set(nodes.sandHiss.gain.gain, 0);
+        setGain(nodes.drift.gain.gain, 0);
+        setGain(nodes.sandHiss.gain.gain, 0);
       }
 
       // Splash: one-shot on water entry with cooldown
@@ -247,28 +273,27 @@ export function makeSound() {
         const src = x.createBufferSource();
         src.buffer = sp.buffer;
         const v = x.createGain();
-        const speedFactor = clamp((s.splashSpeed || 0) / 30, 0.3, 1.5);
+        const speedFactor = clampGain((s.splashSpeed || 0) / 30, 0.3, 1.5);
         v.gain.setValueAtTime(0, ct);
         v.gain.linearRampToValueAtTime(0.4 * speedFactor, ct + 0.01);
         v.gain.exponentialRampToValueAtTime(0.001, ct + 0.5);
-        v.connect(sp.filter).connect(master);
+        v.connect(sp.filter); // filter already connected to master
         src.connect(v);
         src.start(ct);
         sp.cooldown = 1.5;
-        sp.playing = true;
       }
       if (sp.cooldown > 0) sp.cooldown -= dt;
-      set(sp.gain.gain, 0); // splash uses one-shot nodes
 
-      // Wind: rises with height and flying speed
+      // Wind: rises with height, flying speed, AND driving speed (like old wind)
       const heightFactor = s.high || 0;
       const flySpeed = s.flySpeed || 0;
-      set(nodes.wind.gain.gain, 0.05 + heightFactor * 0.18 + flySpeed * 0.008);
-      set(nodes.wind.filter.frequency, 360 + flySpeed * 2 + Math.sin(t * 0.4) * 90, 0.3);
+      const driveSpeed = s.speed || 0; // walking/driving speed for wind
+      setGain(nodes.wind.gain.gain, 0.05 + heightFactor * 0.18 + flySpeed * 0.008 + driveSpeed * 0.001);
+      setFreq(nodes.wind.filter.frequency, 360 + flySpeed * 2 + driveSpeed * 1.5 + Math.sin(t * 0.4) * 90, 0.3);
 
       // Sea and water ambience
-      set(nodes.sea.gain, (s.sea || 0) * (0.34 + 0.22 * Math.sin(t * 0.75)));
-      set(nodes.water.gain, (s.water || 0) * 0.3);
+      setGain(nodes.sea.gain, (s.sea || 0) * (0.34 + 0.22 * Math.sin(t * 0.75)));
+      setGain(nodes.water.gain, (s.water || 0) * 0.3);
 
       // Party music
       if (s.party > 0.02) {
