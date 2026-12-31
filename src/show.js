@@ -34,7 +34,13 @@ export function makeShow(U, scene, square) {
   { const m = P.party, y = Y(m.x, m.z); k.push(m.x, y, m.z); for (let i = 0; i < 9; i++) { const a = i * .7; k.beam(WOOD[i % 3], [Math.cos(a) * .85, 0, Math.sin(a) * .85], [Math.cos(a) * -.1, 1.25, Math.sin(a) * -.1], .09, { n: 7 }); } for (let i = 0; i < 14; i++) { const a = i / 14 * 6.283; k.add(ball(1), '#8d8478', Math.cos(a) * 1.25, .05, Math.sin(a) * 1.25, .2, .15, .2, { r: [R() * 3, R() * 3, 0], t: 5 }); } for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283 + .2; const gx = Math.cos(a) * 7.4, gz = Math.sin(a) * 7.4, gy = Y(m.x + gx, m.z + gz) - y + .2; k.beam(WOOD[i % 3], [gx - Math.sin(a) * .95, gy, gz + Math.cos(a) * .95], [gx + Math.sin(a) * .95, gy, gz - Math.cos(a) * .95], .26, { n: 9, t: 2 }); } k.pop(); w.addPole(m.x, m.z, 1.3, y - 1, y + 1.5); }
   { const y0 = P.yoga; for (let i = 0; i < 18; i++) { const [x, z] = spotYoga(i); k.push(x, Y(x, z) + .02, z, sea); k.box(['#b9627a', '#5e8fb0', '#8aa860', '#d3a04c'][i % 4], 0, 0, 0, .7, .025, 1.8); k.pop(); } }
   function spotYoga(i) { const a = i % 6 - 2.5, b = Math.floor(i / 6) - 1, c = Math.cos(sea), s = Math.sin(sea); return [P.yoga.x + a * 1.9 * c - b * 2.7 * s, P.yoga.z - a * 1.9 * s - b * 2.7 * c]; }
-  g.add(mesh(k, U));
+  const mainMesh = mesh(k, U);
+  const box = new THREE.Box3().setFromObject(mainMesh);
+  const sphere = new THREE.Sphere();
+  box.getBoundingSphere(sphere);
+  mainMesh.boundingSphere = sphere;
+  mainMesh.frustumCulled = true;
+  g.add(mainMesh);
 
   // ---------------------------------------------------------- football
   const bk = new Kit(); bk.add(ball(2), '#f6f6f2', 0, 0, 0, .13, .13, .13); for (let i = 0; i < 12; i++) { const a = i * 2.4, y = 1 - i / 5.5, r = Math.sqrt(Math.max(0, 1 - y * y)); bk.add(ball(0), '#22242a', Math.cos(a) * r * .105, y * .105, Math.sin(a) * r * .105, .036, .036, .036); } const ballM = mesh(bk, U); g.add(ballM);
@@ -99,3 +105,7 @@ export function makeShow(U, scene, square) {
     } };
   return show;
 }
+
+
+
+
