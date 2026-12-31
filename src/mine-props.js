@@ -58,13 +58,10 @@ const SLEEPER_SPACING = 0.7;  // sleeper spacing
 const CART_W = 0.72;          // cart body width (at top)
 const CART_D = 1.05;          // cart body depth
 const CART_H = 0.42;          // cart body height
-const CART_RIM = 0.04;        // rim thickness
+const CART_RIM = 0.05;        // rim thickness
 const CART_WALL = 0.025;      // wall thickness
 const WHEEL_R = 0.28;         // wheel radius
 const WHEEL_W = 0.06;         // wheel width (tread)
-const WHEEL_FLANGE_W = 0.02;  // flange extra width
-const SPOKE_R = 0.012;        // spoke radius
-const RIVET_R = 0.007;        // rivet radius
 const HANDLE_R = 0.01;        // handle radius
 const AXLE_R = 0.035;         // axle radius
 
@@ -77,11 +74,11 @@ export const CART = {
   depth: CART_D,
   height: CART_H,
   wheelRadius: WHEEL_R,
-  seatY: RAIL_TOP + WHEEL_R + CART_H + CART_RIM + 0.05,  // seat on top of rim
+  seatY: RAIL_TOP + WHEEL_R + 0.08 + CART_H + CART_RIM + 0.05,  // seat on top of rim
   seatZ: -CART_D * 0.35,
   gauge: GAUGE,
-  floorY: RAIL_TOP + WHEEL_R + 0.08,  // cart floor above axle
-  axleY: RAIL_TOP + WHEEL_R,
+  floorY: RAIL_TOP + WHEEL_R + 0.08,  // cart floor (tub underside)
+  axleY: RAIL_TOP + WHEEL_R,          // wheel axle height
 };
 
 // lantern vertical layout, shared by lantern() and LANTERN_LIGHT_Y()
@@ -479,193 +476,345 @@ export function rails({ length }) {
 
 export { RAIL_TOP };
 
-// ----- mineCart ---------------------------------------------------------------
+// ----- mineCart -------------------------------------------------------------
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function roundedRectPts(hw, hd, r, seg) {
+  const pts = [];
+  const corners = [
+    { cx: hw - r, cz: hd - r, a0: 0 },
+    { cx: -hw + r, cz: hd - r, a0: PI / 2 },
+    { cx: -hw + r, cz: -hd + r, a0: PI },
+    { cx: hw - r, cz: -hd + r, a0: (3 * PI) / 2 },
+  ];
+  for (const c of corners) {
+    for (let i = 0; i < seg; i++) {
+      const a = c.a0 + (i / seg) * (PI / 2);
+      pts.push([c.cx + Math.cos(a) * r, c.cz + Math.sin(a) * r]);
+    }
+  }
+  return pts;
+}
+
+// loft a series of rounded-rectangle rings into a non-indexed surface.
+// rings: [{ y, hw, hd, r }] bottom to top. flip reverses winding (interior walls).
+// capBottom / capTop: +1 fan facing up, -1 fan facing down, 0 none.
+function loftGeometry(rings, { capBottom = 0, capTop = 0, flip = false } = {}) {
+  const seg = 5;
+  const P = rings.map((ring) =>
+    roundedRectPts(ring.hw, ring.hd, ring.r, seg).map(([x, z]) => [x, ring.y, z])
+  );
+  const n = P[0].length;
+  const pos = [];
+  const tri = (a, b, c) => {
+    let A = a, B = b, C = c;
+    if (flip) { A = c; B = b; C = a; }
+    pos.push(A[0], A[1], A[2], B[0], B[1], B[2], C[0], C[1], C[2]);
+  };
+  for (let r = 0; r < P.length - 1; r++) {
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const a = P[r][i], b = P[r][j], c = P[r + 1][j], d = P[r + 1][i];
+      tri(a, d, c); tri(a, c, b);
+    }
+  }
+  if (capBottom) {
+    const c = [0, P[0][0][1], 0];
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      if (capBottom < 0) tri(c, P[0][i], P[0][j]); else tri(c, P[0][j], P[0][i]);
+    }
+  }
+  if (capTop) {
+    const c = [0, P[P.length - 1][0][1], 0];
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      if (capTop > 0) tri(c, P[P.length - 1][i], P[P.length - 1][j]); else tri(c, P[P.length - 1][j], P[P.length - 1][i]);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+// flat annulus between two rounded-rect rings at the same y, facing up
+function annulusGeometry(outer, inner, y) {
+  const seg = 5;
+  const O = roundedRectPts(outer.hw, outer.hd, outer.r, seg);
+  const I = roundedRectPts(inner.hw, inner.hd, inner.r, seg);
+  const n = O.length;
+  const pos = [];
+  const tri = (a, b, c) => pos.push(a[0], y, a[1], b[0], y, b[1], c[0], y, c[1]);
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    tri(O[i], I[j], O[j]);
+    tri(O[i], I[i], I[j]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+function cylinderBetween(p0, p1, r, seg) {
+  const dir = new THREE.Vector3(p1.x - p0.x, p1.y - p0.y, p1.z - p0.z);
+  const len = dir.length();
+  const g = new THREE.CylinderGeometry(r, r, len, seg);
+  g.translate(0, len / 2, 0);
+  const q = new THREE.Quaternion().setFromUnitVectors(
+    new THREE.Vector3(0, 1, 0), dir.normalize()
+  );
+  g.applyQuaternion(q);
+  g.translate(p0.x, p0.y, p0.z);
+  return g;
+}
+
 export function mineCart({ load }) {
   const parts = [];
-  const bodyGeoms = [];
-  const rimGeoms = [];
-  const rivetGeoms = [];
-  const handleGeoms = [];
-  const wheelGeoms = [];
-  const spokeGeoms = [];
-  const hubGeoms = [];
-  const axleGeoms = [];
+  const ironGeoms = [];
+  const rustGeoms = [];
   const loadGeoms = [];
 
-  // body: RECTANGULAR tub (closed bottom, visible wall thickness, thick rim)
-  const bodyY = CART.floorY; // cart floor Y
+  const floorY = CART.floorY;  // .62 outer bottom of tub
+  const axleY = CART.axleY;    // .54
+  const topY = floorY + CART_H;
+  const rimTop = topY + CART_RIM;
+  const slabTop = floorY + 0.08;
 
-  // floor (bottom plate)
-  const floorGeo = getGeom('cartFloor', () =>
-    new THREE.BoxGeometry(CART_W - CART_WALL * 2, CART_WALL, CART_D - CART_WALL * 2)
-  );
-  bodyGeoms.push(floorGeo.clone().translate(0, bodyY + CART_WALL / 2, 0));
+  // outer tapered tub, wider at the top, rounded corners
+  const outerRingB = { y: floorY, hw: 0.29, hd: 0.425, r: 0.05 };
+  const outerRingT = { y: topY, hw: 0.36, hd: 0.525, r: 0.10 };
+  ironGeoms.push(loftGeometry([outerRingB, outerRingT], { capBottom: -1 }));
 
-  // four walls
-  const wallH = CART_H - CART_WALL;
-  const frontGeo = getGeom('cartFront', () =>
-    new THREE.BoxGeometry(CART_W - CART_WALL * 2, wallH, CART_WALL)
-  );
-  bodyGeoms.push(frontGeo.clone().translate(0, bodyY + CART_WALL + wallH / 2, -CART_D / 2 + CART_WALL / 2));
+  // interior walls, tapered the same way, open top (rim seals the edge)
+  const WALL_T = 0.028;
+  const innerRingB = { y: slabTop, hw: outerRingB.hw - WALL_T, hd: outerRingB.hd - WALL_T, r: 0.03 };
+  const innerRingT = { y: topY, hw: outerRingT.hw - WALL_T, hd: outerRingT.hd - WALL_T, r: 0.072 };
+  ironGeoms.push(loftGeometry([innerRingB, innerRingT], { flip: true }));
 
-  const backGeo = getGeom('cartBack', () =>
-    new THREE.BoxGeometry(CART_W - CART_WALL * 2, wallH, CART_WALL)
-  );
-  bodyGeoms.push(backGeo.clone().translate(0, bodyY + CART_WALL + wallH / 2, CART_D / 2 - CART_WALL / 2));
+  // thick floor slab so the tub reads as a solid from below
+  const slab = new THREE.BoxGeometry(0.56, 0.08, 0.83);
+  slab.translate(0, floorY + 0.04, 0);
+  ironGeoms.push(slab);
 
-  const leftGeo = getGeom('cartLeft', () =>
-    new THREE.BoxGeometry(CART_WALL, wallH, CART_D - CART_WALL * 2)
-  );
-  bodyGeoms.push(leftGeo.clone().translate(-CART_W / 2 + CART_WALL / 2, bodyY + CART_WALL + wallH / 2, 0));
+  // thick rim: outer wall, inner wall, top annulus
+  const rimOut = { hw: outerRingT.hw + 0.035, hd: outerRingT.hd + 0.035, r: outerRingT.r + 0.035 };
+  const rimIn = { hw: innerRingT.hw - 0.002, hd: innerRingT.hd - 0.002, r: innerRingT.r - 0.002 };
+  ironGeoms.push(loftGeometry([
+    { y: topY, ...rimOut }, { y: rimTop, ...rimOut },
+  ]));
+  ironGeoms.push(loftGeometry([
+    { y: topY, ...rimIn }, { y: rimTop, ...rimIn },
+  ], { flip: true }));
+  ironGeoms.push(annulusGeometry(rimOut, rimIn, rimTop));
 
-  const rightGeo = getGeom('cartRight', () =>
-    new THREE.BoxGeometry(CART_WALL, wallH, CART_D - CART_WALL * 2)
-  );
-  bodyGeoms.push(rightGeo.clone().translate(CART_W / 2 - CART_WALL / 2, bodyY + CART_WALL + wallH / 2, 0));
-
-  // rim: thick top frame around the tub
-  const rimH = CART_RIM;
-  const rimOuterW = CART_W + rimH * 2;
-  const rimOuterD = CART_D + rimH * 2;
-  const rimFrontGeo = getGeom('rimFront', () =>
-    new THREE.BoxGeometry(rimOuterW, rimH, rimH)
-  );
-  rimGeoms.push(rimFrontGeo.clone().translate(0, bodyY + CART_H + rimH / 2, -CART_D / 2 - rimH / 2));
-  const rimBackGeo = getGeom('rimBack', () =>
-    new THREE.BoxGeometry(rimOuterW, rimH, rimH)
-  );
-  rimGeoms.push(rimBackGeo.clone().translate(0, bodyY + CART_H + rimH / 2, CART_D / 2 + rimH / 2));
-  const rimLeftGeo = getGeom('rimLeft', () =>
-    new THREE.BoxGeometry(rimH, rimH, rimOuterD - rimH * 2)
-  );
-  rimGeoms.push(rimLeftGeo.clone().translate(-CART_W / 2 - rimH / 2, bodyY + CART_H + rimH / 2, 0));
-  const rimRightGeo = getGeom('rimRight', () =>
-    new THREE.BoxGeometry(rimH, rimH, rimOuterD - rimH * 2)
-  );
-  rimGeoms.push(rimRightGeo.clone().translate(CART_W / 2 + rimH / 2, bodyY + CART_H + rimH / 2, 0));
-
-  // rivets on walls: 2 rows x 3 per wall = 24 total (reduced)
-  const rivetGeo = getGeom('rivet', () => {
-    const g = new THREE.CylinderGeometry(RIVET_R, RIVET_R, CART_WALL + 0.002, 4);
-    g.translate(0, (CART_WALL + 0.002) / 2, 0);
-    return g;
-  });
-  const rivetRows = 2;
-  const rivetCols = 3;
-  for (let row = 0; row < rivetRows; row++) {
-    const ry = bodyY + CART_WALL + wallH * (0.25 + row * 0.5);
-    for (let i = 0; i < rivetCols; i++) {
-      const rx = -CART_W / 2 + CART_WALL + (CART_W - CART_WALL * 2) * (i + 0.5) / rivetCols;
-      rivetGeoms.push(rivetGeo.clone().translate(rx, ry, -CART_D / 2 + CART_WALL / 2));
-      rivetGeoms.push(rivetGeo.clone().translate(rx, ry, CART_D / 2 - CART_WALL / 2));
+  // vertical iron straps on the walls, tilted to the wall rake
+  const sideRake = Math.atan2(outerRingT.hw - outerRingB.hw, CART_H);
+  const endRake = Math.atan2(outerRingT.hd - outerRingB.hd, CART_H);
+  const wallXAt = (y) => outerRingB.hw + (outerRingT.hw - outerRingB.hw) * ((y - floorY) / CART_H);
+  const wallZAt = (y) => outerRingB.hd + (outerRingT.hd - outerRingB.hd) * ((y - floorY) / CART_H);
+  const strapY = floorY + CART_H * 0.5;
+  const strapGeo = new THREE.BoxGeometry(0.014, 0.30, 0.055);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-0.22, 0.22]) {
+      const g = strapGeo.clone();
+      g.rotateZ(-sx * sideRake);
+      g.translate(sx * (wallXAt(strapY) + 0.004), strapY, sz);
+      ironGeoms.push(g);
     }
-    for (let i = 0; i < rivetCols; i++) {
-      const rz = -CART_D / 2 + CART_WALL + (CART_D - CART_WALL * 2) * (i + 0.5) / rivetCols;
-      rivetGeoms.push(rivetGeo.clone().translate(-CART_W / 2 + CART_WALL / 2, ry, rz));
-      rivetGeoms.push(rivetGeo.clone().translate(CART_W / 2 - CART_WALL / 2, ry, rz));
+  }
+  const endStrapGeo = new THREE.BoxGeometry(0.055, 0.30, 0.014);
+  for (const sz of [-1, 1]) {
+    const g = endStrapGeo.clone();
+    g.rotateX(sz * endRake);
+    g.translate(0, strapY, sz * (wallZAt(strapY) + 0.004));
+    ironGeoms.push(g);
+  }
+
+  // rivet rows along the straps (3 per strap)
+  const rivetGeo = new THREE.ConeGeometry(0.009, 0.012, 4);
+  const rivetYs = [strapY - 0.09, strapY, strapY + 0.09];
+  for (const sx of [-1, 1]) {
+    for (const sz of [-0.22, 0.22]) {
+      for (const ry of rivetYs) {
+        const g = rivetGeo.clone();
+        g.rotateZ(sx > 0 ? -PI / 2 : PI / 2);
+        g.translate(sx * (wallXAt(ry) + 0.011), ry, sz);
+        rustGeoms.push(g);
+      }
+    }
+  }
+  for (const sz of [-1, 1]) {
+    for (const ry of rivetYs) {
+      const g = rivetGeo.clone();
+      g.rotateX(sz > 0 ? PI / 2 : -PI / 2);
+      g.translate(0, ry, sz * (wallZAt(ry) + 0.011));
+      rustGeoms.push(g);
     }
   }
 
-  // handle at back: simple cylinder
-  const handleGeo = getGeom('handle', () => {
-    const g = new THREE.CylinderGeometry(HANDLE_R, HANDLE_R, CART_W * 0.5, 6);
-    g.rotateZ(PI / 2);
-    g.translate(0, bodyY + CART_H + CART_RIM + 0.05, -CART_D / 2 - CART_RIM - HANDLE_R);
-    return g;
-  });
-  handleGeoms.push(handleGeo);
+  // frame under the tub: two longitudinal beams + two cross beams over the axles
+  const wheelZs = [-0.36, 0.36];
+  for (const sx of [-1, 1]) {
+    const g = new THREE.BoxGeometry(0.09, 0.09, 0.82);
+    g.translate(sx * 0.30, axleY + 0.035, 0);
+    ironGeoms.push(g);
+  }
+  for (const wz of wheelZs) {
+    const g = new THREE.BoxGeometry(GAUGE + 0.05, 0.07, 0.10);
+    g.translate(0, axleY + 0.045, wz);
+    ironGeoms.push(g);
+  }
 
-  // axles: two axles along x at wheel positions
-  const axleGeo = getGeom('axle', () =>
-    new THREE.CylinderGeometry(AXLE_R, AXLE_R, GAUGE + 0.1, 6)
-  );
+  // handle on two supports attached to the tub (no floating)
+  const handleY = rimTop + 0.16;
+  const handleZ = -CART_D / 2 - 0.15;
+  const handleHW = CART_W * 0.31;
+  ironGeoms.push(cylinderBetween(
+    { x: -handleHW, y: rimTop - 0.045, z: -CART_D / 2 + 0.03 },
+    { x: -handleHW, y: handleY, z: handleZ },
+    0.012, 6
+  ));
+  ironGeoms.push(cylinderBetween(
+    { x: handleHW, y: rimTop - 0.045, z: -CART_D / 2 + 0.03 },
+    { x: handleHW, y: handleY, z: handleZ },
+    0.012, 6
+  ));
+  const bar = new THREE.CylinderGeometry(HANDLE_R, HANDLE_R, handleHW * 2, 8);
+  bar.rotateZ(PI / 2);
+  bar.translate(0, handleY, handleZ);
+  ironGeoms.push(bar);
+
+  // axles along x, ends recessed inside the wheels (nothing sticks out)
+  const axleGeo = new THREE.CylinderGeometry(AXLE_R, AXLE_R, GAUGE + 0.03, 8);
   axleGeo.rotateZ(PI / 2);
-  const wheelZs = [-CART_D / 2 * 0.7, CART_D / 2 * 0.7];
-  for (const z of wheelZs) {
-    axleGeoms.push(axleGeo.clone().translate(0, CART.axleY, z));
+  for (const wz of wheelZs) {
+    ironGeoms.push(axleGeo.clone().translate(0, axleY, wz));
   }
 
-  // wheels: 4 wheels at gauge positions - SIMPLIFIED
-  // wheel: simple cylinder (tread) + 4 spokes + hub (no flange to save tris)
-  const wheelSegs = 8;
-  const wheelGeo = getGeom('wheel', () => {
-    // simple cylinder for tread
-    const g = new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, WHEEL_W, wheelSegs);
-    g.rotateZ(PI / 2); // axle along x
-    return g;
-  });
-  const hubGeo = getGeom('wheelHub', () => {
-    const g = new THREE.CylinderGeometry(AXLE_R * 1.5, AXLE_R * 1.5, WHEEL_W * 0.6, 6);
-    g.rotateZ(PI / 2);
-    return g;
-  });
-  const spokeGeo = getGeom('spoke', () => {
-    // box from hub to rim
-    const len = WHEEL_R - AXLE_R * 1.5;
-    const g = new THREE.BoxGeometry(len, SPOKE_R * 2, SPOKE_R * 2);
-    g.translate(len / 2, 0, 0);
-    return g;
-  });
-
-  for (const x of [-GAUGE / 2, GAUGE / 2]) {
-    for (const z of wheelZs) {
-      wheelGeoms.push(wheelGeo.clone().translate(x, CART.axleY, z));
-      hubGeoms.push(hubGeo.clone().translate(x, CART.axleY, z));
-      // 4 spokes
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * TAU;
-        const s = spokeGeo.clone();
-        s.rotateX(a);
-        s.translate(x, CART.axleY, z);
-        spokeGeoms.push(s);
+  // wheels: open rim ring (20 segments, .05 thick), 6 visible spokes, hub,
+  // flange on the inner side of the rail
+  const rimW = WHEEL_W / 2;
+  const rimPts = [
+    new THREE.Vector2(WHEEL_R - 0.05, -rimW),
+    new THREE.Vector2(WHEEL_R, -rimW),
+    new THREE.Vector2(WHEEL_R, rimW),
+    new THREE.Vector2(WHEEL_R - 0.05, rimW),
+  ];
+  const flangePts = [
+    new THREE.Vector2(WHEEL_R - 0.012, -0.008),
+    new THREE.Vector2(WHEEL_R + 0.02, -0.008),
+    new THREE.Vector2(WHEEL_R + 0.02, 0.008),
+    new THREE.Vector2(WHEEL_R - 0.012, 0.008),
+  ];
+  for (const sx of [-1, 1]) {
+    for (const wz of wheelZs) {
+      const wx = sx * GAUGE / 2;
+      const rim = new THREE.LatheGeometry(rimPts, 20);
+      rim.rotateZ(PI / 2);
+      rim.translate(wx, axleY, wz);
+      ironGeoms.push(rim);
+      const flange = new THREE.LatheGeometry(flangePts, 10);
+      flange.rotateZ(PI / 2);
+      flange.translate(wx - sx * (WHEEL_W / 2 + 0.008), axleY, wz);
+      ironGeoms.push(flange);
+      const hub = new THREE.CylinderGeometry(0.052, 0.052, WHEEL_W + 0.012, 8);
+      hub.rotateZ(PI / 2);
+      hub.translate(wx, axleY, wz);
+      ironGeoms.push(hub);
+      for (let i = 0; i < 6; i++) {
+        const spoke = new THREE.BoxGeometry(0.034, 0.178, 0.024);
+        spoke.translate(0, 0.141, 0);
+        spoke.rotateX((i / 6) * TAU);
+        spoke.translate(wx, axleY, wz);
+        ironGeoms.push(spoke);
       }
     }
   }
 
-  // load: 8 angular rocks (reduced from 16)
+  // load: 20 angular rocks in a heaped pile (deterministic)
   if (load !== 'empty') {
-    const nRocks = 8;
-    for (let i = 0; i < nRocks; i++) {
-      const seed = i * 7 + (load === 'gold' ? 1000 : 2000);
-      const size = 0.06 + ((seed * 13) % 100) / 100 * 0.06; // 0.06-0.12
-      const rockGeo = getGeom(`load_${load}_rock_${i}`, () => {
-        // detail 0 = 20 faces = 20 tris
-        const g = new THREE.IcosahedronGeometry(size, 0);
-        const pos = g.attributes.position;
-        const newPos = new Float32Array(pos.count * 3);
-        for (let j = 0; j < pos.count; j++) {
-          const x = pos.getX(j);
-          const y = pos.getY(j);
-          const z = pos.getZ(j);
-          const noise = (Math.sin(x * 12.9898 + y * 78.233 + z * 45.164 + seed) * 43758.5453) % 1;
-          const r = 1 + noise * 0.4 - 0.2;
-          newPos[j * 3] = x * r;
-          newPos[j * 3 + 1] = y * r;
-          newPos[j * 3 + 2] = z * r;
-        }
-        g.setAttribute('position', new THREE.BufferAttribute(newPos, 3));
-        g.computeVertexNormals();
-        return g;
-      });
-      const rx = ((seed * 17) % 100) / 100 * (CART_W - CART_WALL * 2) * 0.6 - (CART_W - CART_WALL * 2) * 0.3;
-      const rz = ((seed * 23) % 100) / 100 * (CART_D - CART_WALL * 2) * 0.6 - (CART_D - CART_WALL * 2) * 0.3;
-      const ry = bodyY + CART_WALL + size + ((seed * 29) % 100) / 100 * (CART_H - CART_WALL * 2 - size * 2);
-      loadGeoms.push(rockGeo.clone().translate(rx, ry, rz));
+    const rand = mulberry32(load === 'gold' ? 987654 : 123321);
+    const rockSeed = load === 'gold' ? 1000 : 2000;
+    const extAt = (y) => {
+      const t = Math.min(1, Math.max(0, (y - slabTop) / (topY - slabTop)));
+      return {
+        hw: innerRingB.hw + (innerRingT.hw - innerRingB.hw) * t,
+        hd: innerRingB.hd + (innerRingT.hd - innerRingB.hd) * t,
+      };
+    };
+    const layers = [
+      { count: 6, y: null, sMin: 0.08, sMax: 0.10, frac: 0.48 }, // bottom, seated on slab
+      { count: 6, y: slabTop + 0.145, sMin: 0.065, sMax: 0.085, frac: 0.38 },
+      { count: 5, y: slabTop + 0.27, sMin: 0.055, sMax: 0.07, frac: 0.22 },
+    ];
+    const dStage = [
+      { y: rimTop - 0.045, size: 0.05, frac: 0.15, k: 0 },
+      { y: rimTop + 0.005, size: 0.05, frac: 0.09, k: 1 },
+      { y: rimTop + 0.075, size: 0.055, frac: 0.13, k: 2 },
+      { y: rimTop + 0.135, size: 0.055, frac: 0.03, k: 1 },
+    ];
+    let i = 0;
+    const placeRock = (y, size, frac, k, layerOffset) => {
+      const seed = rockSeed + i * 7;
+      const g = new THREE.IcosahedronGeometry(size, 0);
+      const p = g.attributes.position;
+      const np = new Float32Array(p.array);
+      for (let j = 0; j < p.count; j++) {
+        const x = p.getX(j), y0 = p.getY(j), z = p.getZ(j);
+        const h = Math.sin(x * 12.9898 + y0 * 78.233 + z * 45.164 + seed) * 43758.5453;
+        const n = 1 + ((h - Math.floor(h)) - 0.5) * 0.34;
+        np[j * 3] = x * n; np[j * 3 + 1] = y0 * n; np[j * 3 + 2] = z * n;
+      }
+      g.setAttribute('position', new THREE.BufferAttribute(np, 3));
+      g.computeVertexNormals();
+      g.scale(1, 0.82, 1);
+      g.rotateY(rand() * TAU);
+      g.computeBoundingBox();
+      const a = k * 0.9 + Math.sin(k * 12.9898 + rockSeed) * 0.45 + layerOffset;
+      const f = frac * (0.86 + rand() * 0.28);
+      const ext2 = extAt(y === null ? slabTop + 0.03 : y);
+      let px = Math.cos(a) * f * (ext2.hw + WALL_T);
+      let pz = Math.sin(a) * f * (ext2.hd + WALL_T);
+      // keep every rock inside the OUTER wall (with tolerance) or above the rim
+      const outerHW = ext2.hw + WALL_T, outerHD = ext2.hd + WALL_T;
+      const limX = outerHW - 0.002 - size * 1.15;
+      const limZ = outerHD - 0.002 - size * 1.15;
+      px = Math.max(-Math.max(limX, 0), Math.min(Math.max(limX, 0), px));
+      pz = Math.max(-Math.max(limZ, 0), Math.min(Math.max(limZ, 0), pz));
+      let py = y;
+      if (py === null) {
+        py = slabTop - 0.055 - g.boundingBox.min.y;
+      }
+      g.translate(px, py, pz);
+      loadGeoms.push(g);
+      i++;
+    };
+    let li = 0;
+    for (const l of layers) {
+      for (let k = 0; k < l.count; k++) {
+        placeRock(l.y, l.sMin + rand() * (l.sMax - l.sMin), l.frac, k, li * 0.28);
+      }
+      li++;
+    }
+    for (let k = 0; k < dStage.length; k++) {
+      const d = dStage[k];
+      placeRock(d.y, d.size, d.frac, d.k, li * 0.28);
     }
   }
 
-  if (bodyGeoms.length) parts.push({ geometry: mergeGeoms(bodyGeoms), materialKey: 'iron' });
-  if (rimGeoms.length) parts.push({ geometry: mergeGeoms(rimGeoms), materialKey: 'iron' });
-  if (rivetGeoms.length) parts.push({ geometry: mergeGeoms(rivetGeoms), materialKey: 'rust' });
-  if (handleGeoms.length) parts.push({ geometry: mergeGeoms(handleGeoms), materialKey: 'iron' });
-  if (wheelGeoms.length) parts.push({ geometry: mergeGeoms(wheelGeoms), materialKey: 'iron' });
-  if (spokeGeoms.length) parts.push({ geometry: mergeGeoms(spokeGeoms), materialKey: 'iron' });
-  if (hubGeoms.length) parts.push({ geometry: mergeGeoms(hubGeoms), materialKey: 'iron' });
-  if (axleGeoms.length) parts.push({ geometry: mergeGeoms(axleGeoms), materialKey: 'iron' });
-  if (loadGeoms.length) {
-    const key = load === 'gold' ? 'gold' : 'coal';
-    parts.push({ geometry: mergeGeoms(loadGeoms), materialKey: key });
-  }
+  parts.push({ geometry: mergeGeoms(ironGeoms), materialKey: 'iron' });
+  if (rustGeoms.length) parts.push({ geometry: mergeGeoms(rustGeoms), materialKey: 'rust' });
+  if (loadGeoms.length) parts.push({ geometry: mergeGeoms(loadGeoms), materialKey: load === 'gold' ? 'gold' : 'coal' });
 
   return parts;
 }
