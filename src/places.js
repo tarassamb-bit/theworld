@@ -7,7 +7,7 @@ import { makeCenter, fountainWater } from './center.js';
 import { makeVillage } from './village.js';
 import { beachSet } from './beach.js';
 import { addSeawallSegment, addWatchtower, addLighthouseClassic, addLighthouseBay, makeLighthouseBeam } from './coast.js';
-import { timberSet, lantern as mineLantern, rails as mineRails, materials as mineMaterials } from './mine-props.js';
+import { timberSet, lantern as mineLantern, rails as mineRails, mineCart as mineCartParts, materials as mineMaterials } from './mine-props.js';
 const { map, heightAt: Y, D } = w, PI = Math.PI;
 export const CART_START = [0, 5, .6];
 export const SQUARE = map(572, 512), SQUARE_R = 40;
@@ -554,7 +554,7 @@ export function buildPlaces(U, scene) {
   // ---------------------------------------------------------- mine
   {
     let k=new Kit(); const m=w.mine, {x,y,z,yaw:ry}=m;
-    const stone='#4a4042', woodD='#7a5d4a', woodL='#9c7a5a', rail='#3a3530', lantern='#ffd480';
+    let stone='#4a4042', floorRock='#403b37', ceilingRock='#302b29'; const woodD='#7a5d4a', woodL='#9c7a5a', rail='#3a3530', lantern='#ffd480';
     const goldCol='#ffd700', coalCol='#1a1a1a';
     w.reserve(x,z,25);
     // Kit origin at surface (x, y, z). Local Y: 0=surface, negative=underground.
@@ -570,14 +570,14 @@ export function buildPlaces(U, scene) {
     for(const s of [-1,1]) k.box('#655a50',s*6.45,-.2,0,1.25,5.4,1.25,{t:5});
     // Open ramp entrance and four connected haulage levels.
     const driftH=m.height;
-    const floorBox = (u, v, depth, width, length, h = .35, color = '#2d2824') => {
-      k.add(box(), color, u, -depth-h/2, -v, width, h, length, { t:4 });
+    const floorBox = (u, v, depth, width, length, h = .35, color = floorRock) => {
+      k.add(box(), color, u, -depth-h/2, -v, width, h, length, { t:5 });
     };
-    const ceilingBox = (u,v,depth,width,length,h=.35) => {
-      k.add(box(), '#24201e', u, -depth+driftH+h/2, -v, width, h, length, { t:4 });
+    const ceilingBox = (u,v,depth,width,length,h=.35,height=driftH,color=ceilingRock) => {
+      k.add(box(), color, u, -depth+height+h/2, -v, width, h, length, { t:5 });
     };
-    const wall = (u,v,depth,width,length) => {
-      k.add(box(), stone, u, -depth+driftH/2, -v, width, driftH, length, { t:4 });
+    const wall = (u,v,depth,width,length,height=driftH,color=stone) => {
+      k.add(box(), color, u, -depth+height/2, -v, width, height, length, { t:5 });
     };
     const tunnel = (u0,u1,v0,v1,depth,acrossU=true) => {
       const uc=(u0+u1)/2, vc=(v0+v1)/2, uw=u1-u0, vl=v1-v0;
@@ -604,11 +604,34 @@ export function buildPlaces(U, scene) {
     minePortalCap.add(mesh(k,U)); k=new Kit(); k.push(x,y,z,ry);
     for (let li=0; li<m.levels.length; li++) {
       const L=m.levels[li], mainStart=L===20?30:10;
+      [[ '#544b45','#403a36','#302b28' ],[ '#78644e','#544632','#372f28' ],[ '#34383d','#262a2e','#202429' ],[ '#59616a','#40464d','#30363d' ]][li].forEach((c,i)=>{ if(i===0)stone=c; else if(i===1)floorRock=c; else ceilingRock=c; });
       tunnel(-6,6,mainStart,120,L,false);
-      for(const end of (L===20?[120]:[10,120])) k.add(box(),stone,0,-L+driftH/2,-end,12,driftH,.6,{t:4});
+      for(const end of (L===20?[120]:[10,120])) k.add(box(),stone,0,-L+driftH/2,-end,12,driftH,.6,{t:5});
       for (const V of m.stations) {
         tunnel(-62,62,V-6,V+6,L,true);
-        for (const side of [-1,1]) {
+        const cavern=m.caverns.find(c=>c.level===L&&c.station===V);
+        if(cavern){
+          const uc=(cavern.u0+cavern.u1)/2, width=cavern.u1-cavern.u0, height=cavern.height, spans=[.82,1,.9,.72];
+          floorBox(uc,V,L,width+1,2*cavern.halfV+1,.45,floorRock);
+          // Four overlapping roof bays make the cavern ceiling visibly uneven.
+          for(let n=0;n<4;n++){
+            const bayW=width/4+.4, bayU=cavern.u0+(n+.5)*width/4, rise=height*spans[n];
+            ceilingBox(bayU,V,L,bayW,2*cavern.halfV+.5,.55,rise,ceilingRock);
+            for(const side of [-1,1]) wall(bayU,V+side*cavern.halfV,L,bayW,.8,rise,stone);
+          }
+          wall(cavern.u1,V,L,.8,2*cavern.halfV,height,stone);
+          // The crosscut mouth stays open; short shoulders close the rest of the inner end.
+          for(const side of [-1,1]) wall(cavern.u0,V+side*(cavern.halfV+6)/2,L,.8,cavern.halfV-6,height,stone);
+          for(const u of [cavern.u0+11,cavern.u0+25,cavern.u0+39]){
+            const [px,,pz]=m.toWorld(u,V,L); w.addPole(px,pz,.42,m.y-L,m.y-L+height);
+            k.box(woodD,u,-L+height/2,-V,.72,height,.72);
+            k.box(woodD,u,-L+height-.18,-V,2.4,.36,.36);
+          }
+          for(let n=0;n<14;n++){
+            const u=cavern.u0+3+(n%7)*(width-6)/6, vv=V+(n<7?-1:1)*(cavern.halfV-.7), size=.7+(n%3)*.22;
+            k.add(ball(1),n%3?'#5d5750':(L===40?goldCol:coalCol),u,-L+1.25+(n%4)*.35,-vv,size,size*.8,.7,{t:5});
+          }
+        }else for (const side of [-1,1]) {
           const uc=side*62;
           floorBox(uc,V,L,20,20); ceilingBox(uc,V,L,20.4,20.4);
           wall(uc,V-10,L,20,.6); wall(uc,V+10,L,20,.6); wall(side*72,V,L,.6,20);
@@ -619,13 +642,13 @@ export function buildPlaces(U, scene) {
         for(const s of [-1,1]) k.box(woodD,s*5.25,-L+2.1,-v,.32,4.2,.32);
         k.box(woodD,0,-L+4.25,-v,5.5,.28,.3);
         k.cyl(DARK,0,-L+3.95,-v,.05,.6); k.add(orb(8),lantern,0,-L+3.7,-v,.18,.22,.18,{g:1.5});
-        k.box(rail,-1.1,-L+.16,-v,.14,.12,6); k.box(rail,1.1,-L+.16,-v,.14,.12,6);
-        k.box(woodD,0,-L,-v,2.7,.1,.55);
         if (v%18===6) for (const s of [-1,1]) {
           const c=s<0?'#ffd700':'#181818';
           k.add(ball(1),c,s*5.62,-L+1.65,-v,.65,.55,.9,{t:5});
         }
       }
+      const railV=L===20?75:65, railLength=L===20?90:110, [rx,ryRail,rz]=m.toWorld(0,railV,L);
+      addMineParts(mineInterior,mineRails({length:railLength}),rx,ryRail,rz,ry+PI);
       // Sloped galleries join adjacent levels; each upper and lower end meets a drift.
       if (li<3) {
         const station=32+li*32, slope=-Math.atan2(20,34), midDepth=L+10;
@@ -635,11 +658,10 @@ export function buildPlaces(U, scene) {
         k.box(rail,22,-midDepth+.12,-station-1.1,34,.12,.14,{r:[0,0,slope]});
         k.box(rail,22,-midDepth+.12,-station+1.1,34,.12,.14,{r:[0,0,slope]});
       }
-      // Ore carts on the haulage rails.
-      for (const v of [46,82,112]) {
-        k.add(slab(1.7,2.4,.22,1,.05),'#626b72',0,-L+.62,-v);
-        for(const b of [-.7,.7]) for(const a of [-.62,.62]) k.add(cyl(10),DARK,a,-L+.48,-v+b,.24,.12,.24,{r:[0,0,PI/2]});
-        for(let n=0;n<6;n++) k.add(ball(0),n%3?'#54504d':goldCol,(n%3-1)*.45,-L+1.2,-v+(n>>1-1)*.48,.3,.28,.3);
+      // Finished timber and iron carts ride the same gauge as the helper rails.
+      for(const [v,load] of [[48,li%2?'coal':'gold'],[104,li%2?'gold':'coal']]) {
+        const [cx,cy,cz]=m.toWorld(0,v,L);
+        addMineParts(mineInterior,mineCartParts({load}),cx,cy,cz,ry+PI);
       }
     }
     mineInterior.add(mesh(k,U));

@@ -58,9 +58,9 @@ export function mineCollision(p, previous, radius=.4, tall=1.8) {
 }
 export function validateMine() {
   const terrain={samples:0,failures:[],minimumClearance:Infinity};
-  const roof=(u,v,depth,part)=>{
+  const roof=(u,v,depth,part,height=mine.height)=>{
     if(v<=7.2)return;
-    const [x,,z]=mine.toWorld(u,v,depth), y=mine.y-depth+mine.height, clearance=heightAt(x,z)-y;
+    const [x,,z]=mine.toWorld(u,v,depth), y=mine.y-depth+height, clearance=heightAt(x,z)-y;
     terrain.samples++; terrain.minimumClearance=Math.min(terrain.minimumClearance,clearance);
     if(clearance<3) terrain.failures.push({u,v,depth,part,clearance});
   };
@@ -73,6 +73,8 @@ export function validateMine() {
       for(let u=-72;u<=72;u+=1) for(let v=s-10;v<=s+10;v+=1) roof(u,v,L,'chamber');
     }
   }
+  for(const cave of mine.caverns) for(let u=cave.u0;u<=cave.u1;u+=.5) for(let v=cave.station-cave.halfV;v<=cave.station+cave.halfV;v+=.5)
+    roof(u,v,cave.level,'cavern',cave.height);
   for(let i=0;i<3;i++) { const L=mine.levels[i], station=32+i*32;
     for(let u=5;u<=39;u+=.5) for(let v=station-3;v<=station+3;v+=.5) roof(u,v,L+(u-5)/34*20,'ramp');
   }
@@ -100,6 +102,11 @@ export function validateMine() {
       collisions.tested++; collisions.highSpeedStops.push({level:L,axis:'y',sign,blocked,y:p.y});
       if(!blocked)collisions.failures.push({label:'fly-130m/s-floor-ceiling',level:L,sign});
     }
+  }
+  for(const cave of mine.caverns) {
+    const side=Math.sign((cave.u0+cave.u1)/2), center=mine.toWorld((cave.u0+cave.u1)/2,cave.station,cave.level), outer=mine.toWorld(side>0?cave.u1+2:cave.u0-2,cave.station,cave.level);
+    reject('cavern-wall',cave.level,center,outer);
+    reject('cavern-ceiling',cave.level,center,mine.toWorld((cave.u0+cave.u1)/2,cave.station,cave.level-cave.height+1));
   }
   const boundary=(label,from,to,expectedBlocked)=>{
     const previous={x:from[0],y:from[1],z:from[2]}, p={x:to[0],y:to[1],z:to[2]};
