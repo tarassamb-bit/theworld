@@ -59,6 +59,11 @@ function angleBetween(a, b) {
   return Math.acos(clamp(dot(norm(a), norm(b)), -1, 1));
 }
 
+  function toVec3(p) {
+    if (Array.isArray(p)) return { x: p[0], y: p[1], z: p[2] };
+    return { x: p.x, y: p.y, z: p.z };
+  }
+
   function makeTrack(points, { closed = false, radius = 3 } = {}) {
   if (!points || points.length < 2) {
     throw new Error('Need at least 2 points');
@@ -68,7 +73,7 @@ function angleBetween(a, b) {
   let totalLength = 0;
 
   function pointAt(i) {
-    return points[i % points.length];
+    return toVec3(points[i % points.length]);
   }
 
   const numSegments = closed ? points.length : points.length - 1;
@@ -323,7 +328,7 @@ function makeCart(track, { s = 0 } = {}) {
 
   function canEnter(playerPos) {
     const { pos } = track.at(state.s);
-    const dist = len(sub(playerPos, pos));
+    const dist = len(sub(toVec3(playerPos), pos));
     return dist <= ENTER_DISTANCE && Math.abs(state.v) <= ENTER_MAX_SPEED;
   }
 
@@ -341,7 +346,7 @@ function makeCart(track, { s = 0 } = {}) {
     if (leftFree && !rightFree) return { side: 'left', position: leftPos };
     if (rightFree && !leftFree) return { side: 'right', position: rightPos };
     if (leftFree && rightFree) return Math.random() < 0.5 ? { side: 'left', position: leftPos } : { side: 'right', position: rightPos };
-    return { side: 'left', position: leftPos };
+    return null;
   }
 
   function rattle() {
