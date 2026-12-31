@@ -10,3 +10,4 @@ Joined adjoining back gardens and side gardens across rows. Checked X -61 Z 42, 
 Removed countryside stone field walls, collision boxes and placement reservations. Browser check passed with all 198 homes and clear vehicle starts.
 Mine now descends 15 m to a crystal chamber. Verified player travel to 75.2 m and back, camera height, clear entrance, 198 residents and unblocked vehicle starts.
 Versioned the mine modules in the import map. Verified game startup and reload in Chrome with a simulated stale unversioned world.js, one shared world instance and 198 homes.
+Reproduced the 56% startup crash with an old show.js. Versioned all game modules and verified initial load and reload with 198 homes while the stale unversioned script was available.
