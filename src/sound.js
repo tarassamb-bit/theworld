@@ -332,7 +332,8 @@ export function makeSound() {
       const paused = s.paused === true;
 
       // Engine: follows throttle and speed with gear steps for cars, steady for boats
-      const wantEngine = s.ride && (s.rideType === 'car' || s.rideType === 'boat') && !paused;
+      // s.motor is true when riding a car or boat (set in main.js)
+      const wantEngine = s.motor && !paused;
       const isFast = s.ride && s.rideFast === true;
       const isBoat = s.ride && s.rideType === 'boat';
       const engineType = isFast ? 'fast' : isBoat ? 'boat' : 'normal';
@@ -385,17 +386,21 @@ export function makeSound() {
         setFreq(nodes.drift.filter.frequency, 2800 + Math.abs(s.rideSlide || 0) * 200, 0.1);
         setGain(nodes.sandHiss.gain.gain, 0);
         setGain(nodes.sandRoll.gain.gain, 0);
-      } else if (onSand && sliding) {
-        // Sand: hiss when sliding (rideDrift may be low), rolling sound from ~5 m/s
+      } else if (onSand && s.rideOnGround && !paused) {
+        // Sand: rolling sound always from ~5 m/s, hiss only when sliding
         const speedMs = Math.abs(s.rideV || 0);
-        const slideAmount = Math.abs(s.rideSlide || 0);
-        // Hiss from sliding (lower drift threshold on sand)
-        const hissGain = clamp((Math.max(s.rideDrift || 0, 0.15)) * slideAmount * 0.06, 0, 0.3);
-        setGain(nodes.sandHiss.gain.gain, hissGain);
         // Rolling sand sound from ~5 m/s (18 km/h)
         const rollGain = speedMs > 5 ? clamp((speedMs - 5) * 0.01, 0, 0.25) : 0;
         setGain(nodes.sandRoll.gain.gain, rollGain);
         setFreq(nodes.sandRoll.filter.frequency, 400 + speedMs * 30, 0.2);
+        if (sliding) {
+          // Hiss from sliding (lower drift threshold on sand)
+          const slideAmount = Math.abs(s.rideSlide || 0);
+          const hissGain = clamp((Math.max(s.rideDrift || 0, 0.15)) * slideAmount * 0.06, 0, 0.3);
+          setGain(nodes.sandHiss.gain.gain, hissGain);
+        } else {
+          setGain(nodes.sandHiss.gain.gain, 0);
+        }
         setGain(nodes.drift.gain.gain, 0);
       } else {
         setGain(nodes.drift.gain.gain, 0);
