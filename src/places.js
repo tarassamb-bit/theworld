@@ -7,7 +7,7 @@ import { makeCenter, fountainWater } from './center.js';
 import { makeVillage } from './village.js';
 import { beachSet } from './beach.js';
 import { addSeawallSegment, addWatchtower, addLighthouseClassic, addLighthouseBay, makeLighthouseBeam } from './coast.js';
-import { timberSet, lantern as mineLantern, rails as mineRails, materials as mineMaterials } from './mine-props.js';
+import { buildMine } from './mine-scene.js';
 const { map, heightAt: Y, D } = w, PI = Math.PI;
 export const CART_START = [0, 5, .6];
 export const SQUARE = map(572, 512), SQUARE_R = 40;
@@ -35,7 +35,7 @@ const GLASS = '#8fd0e2', WOOD = ['#a57b50', '#8d6741', '#b48d5f'], WALLS = ['#f1
 for (const [t, l] of [[1, [...WALLS, '#fffaf2', '#fffdf8', '#f6e8d6', '#f5efe4', '#fffaf0', '#f7e3cf', '#e6eef4']], [2, [...WOOD, '#8a6242', '#7d5a3f', '#7a5638']], [4, [STONE, '#e4dccf', '#f0e6d4', '#eadfcb', '#d8ccb8', '#f3eadb']], [5, ['#a08f86', '#8f8790', '#a59ca0', '#8f8492', '#a3979f', '#c39d80', '#b58f74', '#cfae8f', '#a98a76', '#9a909c']], [6, [GLASS]]]) for (const c of l) TEX.set(c, t);
 
 export function buildPlaces(U, scene) {
-  let R = w.rng(77); const group = new THREE.Group(), spin = [], homes = [], spots = {}, start = { cars: [], bikes: [], boats: [] }, lampsAt = []; let mineInterior = null, mineEntrance = null, minePortalCap = null; scene.add(group); for (const [x, z] of w.rounds) w.reserve(x, z, 13);
+  let R = w.rng(77); const group = new THREE.Group(), spin = [], homes = [], spots = {}, start = { cars: [], bikes: [], boats: [] }, lampsAt = []; scene.add(group); for (const [x, z] of w.rounds) w.reserve(x, z, 13);
   const pick = a => a[R() * a.length | 0], out = k => { const m = mesh(k, U); group.add(m); return m; };
   const at = (x, z, ry, lx, lz) => [x + lx * Math.cos(ry) + lz * Math.sin(ry), z - lx * Math.sin(ry) + lz * Math.cos(ry)];
   const solid = (x, z, ry, lx, lz, hx, hz, y0, y1) => { const [a, b] = at(x, z, ry, lx, lz); w.addBox(a, b, hx, hz, ry, y0, y1); };
@@ -551,118 +551,12 @@ export function buildPlaces(U, scene) {
 
 
 
-  // ---------------------------------------------------------- mine
-  {
-    let k=new Kit(); const m=w.mine, {x,y,z,yaw:ry}=m;
-    const stone='#4a4042', woodD='#7a5d4a', woodL='#9c7a5a', rail='#3a3530', lantern='#ffd480';
-    const goldCol='#ffd700', coalCol='#1a1a1a';
-    w.reserve(x,z,25);
-    // Kit origin at surface (x, y, z). Local Y: 0=surface, negative=underground.
-    k.push(x,y,z,ry);
-    mineEntrance=new THREE.Group(); group.add(mineEntrance); mineInterior=new THREE.Group(); mineInterior.visible=false; group.add(mineInterior); minePortalCap=new THREE.Group(); group.add(minePortalCap); k=new Kit(); k.push(x,y,z,ry);
-    const mineMats=mineMaterials(), addMineParts=(parent,parts,px,py,pz,rot=ry)=>{
-      const g=new THREE.Group(); g.position.set(px,py,pz); g.rotation.y=rot;
-      for(const part of parts){const obj=new THREE.Mesh(part.geometry,mineMats[part.materialKey]); obj.castShadow=true; obj.receiveShadow=true; g.add(obj);}
-      parent.add(g); return g;
-    };
-    addMineParts(mineEntrance,timberSet({width:11.5,height:5}),x,y,z);
-    // Stone shoulders cover the terrain cut and hold the portal face against the slope.
-    for(const s of [-1,1]) k.box('#655a50',s*6.45,-.2,0,1.25,5.4,1.25,{t:5});
-    // Open ramp entrance and four connected haulage levels.
-    const driftH=m.height;
-    const floorBox = (u, v, depth, width, length, h = .35, color = '#2d2824') => {
-      k.add(box(), color, u, -depth-h/2, -v, width, h, length, { t:4 });
-    };
-    const ceilingBox = (u,v,depth,width,length,h=.35) => {
-      k.add(box(), '#24201e', u, -depth+driftH+h/2, -v, width, h, length, { t:4 });
-    };
-    const wall = (u,v,depth,width,length) => {
-      k.add(box(), stone, u, -depth+driftH/2, -v, width, driftH, length, { t:4 });
-    };
-    const tunnel = (u0,u1,v0,v1,depth,acrossU=true) => {
-      const uc=(u0+u1)/2, vc=(v0+v1)/2, uw=u1-u0, vl=v1-v0;
-      floorBox(uc,vc,depth,uw,vl); ceilingBox(uc,vc,depth,uw+.4,vl+.4);
-      if (acrossU) for(const side of [-1,1]) for(const part of [-1,1]) wall(part*(uw/4+3),vc+side*vl/2,depth,uw/2-3,.6);
-      else { for(const s of [-1,1]) wall(uc+s*uw/2,vc,depth,.6,vl); }
-    };
-    // The portal ramps down 20 m over 30 m into Level 1.
-    for (let v=0; v<30; v+=.5) {
-      const d=(v+.25)*20/30, uc=0, vc=v+.25, len=.56;
-      floorBox(uc,vc,d,12,len,.42);
-      ceilingBox(uc,vc,d,12.4,len+.4,.35);
-      for(const s of [-1,1]) wall(s*6,vc,d,.5,len);
-      if (v%6===0) for(const s of [-1,1]) k.box(woodD,s*5.45,-d+1.9,-vc,.32,4,.32);
-      if(v===11.5){mineEntrance.add(mesh(k,U));k=new Kit();k.push(x,y,z,ry);}
-    }
-    const [railX,railZ]=at(x,z,ry,0,4); addMineParts(mineEntrance,mineRails({length:8}),railX,y,railZ,ry);
-    for(const s of [-1,1]){
-      const lampAt=at(x,z,ry,s*4.25,3.8), floorDepth=3.8*20/30, ceilingY=y-floorDepth+driftH;
-      addMineParts(mineEntrance,mineLantern({drop:1.55}),lampAt[0],ceilingY,lampAt[1],ry);
-      const light=new THREE.PointLight('#ffc477',7,13,1.8); light.position.set(lampAt[0],ceilingY-1.25,lampAt[1]); mineEntrance.add(light);
-    }
-    k=new Kit(); k.push(x,y,z,ry); k.add(box(),'#130f0d',0,-8+driftH/2,-12,12,driftH,.4,{t:4});
-    minePortalCap.add(mesh(k,U)); k=new Kit(); k.push(x,y,z,ry);
-    for (let li=0; li<m.levels.length; li++) {
-      const L=m.levels[li], mainStart=L===20?30:10;
-      tunnel(-6,6,mainStart,120,L,false);
-      for(const end of (L===20?[120]:[10,120])) k.add(box(),stone,0,-L+driftH/2,-end,12,driftH,.6,{t:4});
-      for (const V of m.stations) {
-        tunnel(-62,62,V-6,V+6,L,true);
-        for (const side of [-1,1]) {
-          const uc=side*62;
-          floorBox(uc,V,L,20,20); ceilingBox(uc,V,L,20.4,20.4);
-          wall(uc,V-10,L,20,.6); wall(uc,V+10,L,20,.6); wall(side*72,V,L,.6,20);
-        }
-      }
-      // Timber portal sets, rail sleepers, and low power lanterns.
-      for (let v=Math.max(mainStart,6); v<=120; v+=6) {
-        for(const s of [-1,1]) k.box(woodD,s*5.25,-L+2.1,-v,.32,4.2,.32);
-        k.box(woodD,0,-L+4.25,-v,5.5,.28,.3);
-        k.cyl(DARK,0,-L+3.95,-v,.05,.6); k.add(orb(8),lantern,0,-L+3.7,-v,.18,.22,.18,{g:1.5});
-        k.box(rail,-1.1,-L+.16,-v,.14,.12,6); k.box(rail,1.1,-L+.16,-v,.14,.12,6);
-        k.box(woodD,0,-L,-v,2.7,.1,.55);
-        if (v%18===6) for (const s of [-1,1]) {
-          const c=s<0?'#ffd700':'#181818';
-          k.add(ball(1),c,s*5.62,-L+1.65,-v,.65,.55,.9,{t:5});
-        }
-      }
-      // Sloped galleries join adjacent levels; each upper and lower end meets a drift.
-      if (li<3) {
-        const station=32+li*32, slope=-Math.atan2(20,34), midDepth=L+10;
-        k.add(box(),'#2d2824',22,-midDepth-.22,-station,34,.44,6,{r:[0,0,slope]});
-        k.add(box(),'#24201e',22,-midDepth+driftH+.18,-station,34,.36,6.2,{r:[0,0,slope]});
-        for(const s of [-1,1]) k.add(box(),stone,22,-midDepth+driftH/2,-station+s*3,34,driftH,.5,{r:[0,0,slope]});
-        k.box(rail,22,-midDepth+.12,-station-1.1,34,.12,.14,{r:[0,0,slope]});
-        k.box(rail,22,-midDepth+.12,-station+1.1,34,.12,.14,{r:[0,0,slope]});
-      }
-      // Ore carts on the haulage rails.
-      for (const v of [46,82,112]) {
-        k.add(slab(1.7,2.4,.22,1,.05),'#626b72',0,-L+.62,-v);
-        for(const b of [-.7,.7]) for(const a of [-.62,.62]) k.add(cyl(10),DARK,a,-L+.48,-v+b,.24,.12,.24,{r:[0,0,PI/2]});
-        for(let n=0;n<6;n++) k.add(ball(0),n%3?'#54504d':goldCol,(n%3-1)*.45,-L+1.2,-v+(n>>1-1)*.48,.3,.28,.3);
-      }
-    }
-    mineInterior.add(mesh(k,U));
-    // Warm overlapping pools keep the floor, supports and wall texture readable
-    // across each long drift without introducing a dense real-time light grid.
-    for(const L of m.levels) for(const v of [22,58,94,116]) {
-      const [lx,ly,lz]=m.toWorld(0,v,L), light=new THREE.PointLight('#ffc477',30,42,1.8);
-      light.position.set(lx,ly+3.1,lz); mineInterior.add(light);
-    }
-    k=new Kit(); k.push(x,y,z,ry);
-    // ----- Surface buildings at shaft collar: shed, ore bin, blacksmith
-    k.push(20,0,8,.9); OTHER.shed(k,'#e2d3bb',TILE[3],'#74875a'); k.pop();
-    solid(x,z,ry,20,8,3.8,3.8,y-1,y+5);
-    // Blacksmith forge
-    k.push(8,0,6,0); k.box(stone,0,-.5,0,3,1,3); k.add(slab(3,3,.5,.3,.1), '#e2725b', 0, .5, 0); k.pop();
-    solid(x,z,ry,8,6,1.5,1.5,y-1,y+2);
-    // Wood pile
-    for (let i=0;i<8;i++) k.box(woodD, 10+i%4*1.15, Math.floor(i/4), 6, 1,1,1);
-    solid(x,z,ry, 11.2, 6, 2.25, .5, y, y+2);
-    // Reserve the area
-    for (const [a,b] of [[18,5],[22,9],[18,13]]) spot('mine',...at(x,z,ry,a,b),ry);
-    out(k); start.cars.push([...map(238.6,613.6),2]);
+  w.reserve(w.mine.x, w.mine.z, 25);
+  const mineScene = buildMine(group, U);
+  for (const [u, v] of [[-8, -8], [9, -10], [12, -6]]) {
+    spot('mine', ...w.mine.at(u, v), w.mine.yaw);
   }
+  start.cars.push([...map(238.6, 613.6), 2]);
   // ---------------------------------------------------------- your villa
   { const k = new Kit(), [x, z] = map(402, 746), h = level(x, z, 18) + .5; w.reserve(x, z, 24); spots.villa = [{ x, z, y: h }]; k.push(x, h, z);
     k.add(slab(36, 30, 6, 6, .15), '#eadfcb', 0, -5.95, 2); // terrace
@@ -788,5 +682,5 @@ export function buildPlaces(U, scene) {
   // a cart whose spot ended up against a wall moves to the nearest clear ground
   const tight = (x, z) => w.near(x, z, 2.6) || w.collide({ x, z, y: Y(x, z) + .1 }, 1.3, 1.6);
   for (const c of start.cars) if (w.collide({ x: c[0], z: c[1], y: Y(c[0], c[1]) + .1 }, 1.3, 1.6)) search: for (let r = 2; r < 24; r += 1.5) for (let i = 0; i < 16; i++) { const x = c[0] + Math.sin(i * PI / 8) * r, z = c[1] + Math.cos(i * PI / 8) * r; if (!tight(x, z) && Math.abs(Y(x + 2, z) - Y(x - 2, z)) + Math.abs(Y(x, z + 2) - Y(x, z - 2)) < 1.2) { c[0] = x; c[1] = z; break search; } }
-  return { group, homes, spots, civic: life.made, start, mineInterior, mineEntrance, minePortalCap, lamps: lampsAt, update(dt, t) { for (const [m, a, v] of spin) a === 'wave' ? m.rotation.y = .5 + Math.sin(t * 1.7) * .25 : m.rotation[a] += v * dt; } };
+  return { group, homes, spots, civic: life.made, start, mineScene, lamps: lampsAt, update(dt, t) { for (const [m, a, v] of spin) a === 'wave' ? m.rotation.y = .5 + Math.sin(t * 1.7) * .25 : m.rotation[a] += v * dt; } };
 }

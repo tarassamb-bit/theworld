@@ -36,7 +36,7 @@ async function boot() {
   places.start.bikes.forEach(([x, z, r], i) => { const v = makeBike(U, colors[(i + 1) % 7]); v.yaw = r; scene.add(v.g); settle(v, x, z, r, 1e9); vehicles.push(v); });
   { const v = makeCar(U, '#ff2d6f', true); v.yaw = CART_START[2]; scene.add(v.g); settle(v, ...CART_START, 1e9); vehicles.push(v); }
   places.start.boats.forEach(([x, z, r, k]) => { const v = makeBoat(U, k); v.yaw = r; v.level = w.waterAt(x, z) > 100 ? w.D.lake.y : 0; scene.add(v.g); v.g.position.set(x, v.level, z); vehicles.push(v); });
-  const me = makePlayer(crowd, cam, vehicles, life), I = me.inp, C = me.cam, snd = makeSound(); vehicles.forEach(v => { v.v = 0; if (v.type === 'boat') me.float(v, v.g.position.x, v.g.position.z, 0); });
+  const me = makePlayer(crowd, cam, vehicles, life, places.mineScene.carts), I = me.inp, C = me.cam, snd = makeSound(); vehicles.forEach(v => { v.v = 0; if (v.type === 'boat') me.float(v, v.g.position.x, v.g.position.z, 0); });
   let prevSubmerged = new Map();
   vehicles.forEach(v => prevSubmerged.set(v, v.submerged));
   let prevPlayerSubmerged = false;
@@ -59,7 +59,17 @@ async function boot() {
   const toMap = (x, z) => [(x - w.X0) / w.CELL, (z - w.Z0) / w.CELL], arrow = (g, x, y, a, s) => { g.save(); g.translate(x, y); g.rotate(Math.PI - a); g.beginPath(); g.moveTo(0, -s); g.lineTo(s * .72, s * .8); g.lineTo(0, s * .4); g.lineTo(-s * .72, s * .8); g.closePath(); g.fillStyle = '#d6127e'; g.strokeStyle = '#fff'; g.lineWidth = s * .28; g.stroke(); g.fill(); g.restore(); };
   function drawMap() { const g = mc.getContext('2d'); g.drawImage(pic, 0, 0); for (const r of life.list) if (!r.hidden) { const [a, b] = toMap(r.x, r.z); g.fillStyle = '#17324a'; g.beginPath(); g.arc(a, b, 3.2, 0, 7); g.fill(); } arrow(g, ...toMap(me.pos.x, me.pos.z), me.yaw, 15); }
   for (const [n, x, y] of PL) { const b = el('button', 'pin', n), [a, c] = toMap(...w.map(x, y)); b.style.left = a / mw * 100 + '%'; b.style.top = c / mh * 100 + '%'; if (n === 'Lookout tower') b.style.marginTop = '-24px'; b.onclick = e => { e.stopPropagation(); travel(x, y); }; $('pins').append(b); const l = el('button', '', n); l.onclick = () => travel(x, y); $('list').append(l); }
-  const travel = (x, y) => { if (transit.riding) transit.leave(); const p = w.map(x, y); me.p; if (me.mode === 'fly') me.fly(false); me.goto(p[0], p[1], Math.atan2(w.map(560, 520)[0] - p[0], w.map(560, 520)[1] - p[1])); C.pitch = .18; land.update(me.pos, true); open(null); };
+  const travel = (x, y) => {
+    if (transit.riding) transit.leave();
+    if (me.mode === 'fly') me.fly(false);
+    const atMine = x === 236.6 && y === 614.5;
+    const [px, pz] = atMine ? w.mine.at(0, -16) : w.map(x, y);
+    const yaw = atMine ? w.mine.yaw + Math.PI : Math.atan2(w.map(560, 520)[0] - px, w.map(560, 520)[1] - pz);
+    me.goto(px, pz, yaw);
+    C.pitch = atMine ? .06 : .18;
+    land.update(me.pos, true);
+    open(null);
+  };
   for (const bus of transit.buses) {
     const button = el('button', '', 'Bus ' + bus.name);
     button.onclick = () => {
@@ -82,7 +92,7 @@ async function boot() {
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => open(null)); $('bmenu').onclick = () => open('menu'); $('bmap').onclick = () => open('map');
   $('time').oninput = e => { hour = +e.target.value; }; $('run').onclick = () => { day = !day; $('run').textContent = day ? 'Time is moving' : 'Time is stopped'; $('run').setAttribute('aria-pressed', day); }; $('snd').textContent = snd.isMuted() ? 'Sound is off' : 'Sound is on'; $('snd').onclick = () => { $('snd').textContent = snd.toggle() ? 'Sound is on' : 'Sound is off'; };
   let talkT = 0, who = null; const say = p => { who = p; p.talk = 7; talkT = 7; $('who').textContent = p.name; $('job').textContent = p.title; $('line').textContent = life.say(p, hour); $('talk').hidden = false; };
-  const use = () => { if (transit.use()) { clearInput(); me.vel.set(0, 0, 0); return; } const wasRiding = !!me.ride, p = me.use(); if (wasRiding || me.ride) clearInput(); if (p) say(p); }; let toastT = 0; const toast = s => { $('toast').textContent = s; $('toast').classList.add('on'); toastT = 3; };
+  const use = () => { if (transit.use()) { clearInput(); me.vel.set(0, 0, 0); return; } const wasRiding = me.ride || me.mineRide, p = me.use(); if (wasRiding || me.ride || me.mineRide) clearInput(); if (p) say(p); }; let toastT = 0; const toast = s => { $('toast').textContent = s; $('toast').classList.add('on'); toastT = 3; };
   sand.onBreak = () => toast('Sandcastle knocked over! It will be rebuilt in a while.');
   const flyT = () => { if (transit.riding) return; clearInput(); me.fly(me.mode !== 'fly'); toast(me.mode === 'fly' ? 'Flying' : 'Walking'); }, view = () => { if (transit.riding) return transit.sit(); C.first = !C.first; };
   $('bfly').onclick = flyT; $('buse').onclick = use; $('prompt').onclick = use;
@@ -138,12 +148,12 @@ async function boot() {
     if (acc > 2) { const f = n / acc; $('fps').textContent = Math.round(f) + ' frames per second'; if (auto && playing && !document.hidden && f > 3) { if (f < 34) { slow++; fast = 0; } else if (f > 57) fast++; else slow = fast = 0; if (slow > 1 && lv > 0) { quality(lv - 1); slow = fast = 0; auto = true; D.down = true; } else if (fast > 6 && lv < 2 && !D.down) { quality(lv + 1); fast = 0; } } acc = n = 0; }
   }
   function step(dt) {
-    input(); const real = dt; if (photo) dt = 0; now += dt; U.time.value = now; if (day && !paused) hour = (hour + dt / 75) % 24; if (!photo) { transit.update(paused || !playing ? 0 : dt); if (!transit.riding) me.update(paused ? 0 : dt, now); } $('mineFade').style.opacity=me.mineFade>0?'1':'0';
+    input(); const real = dt; if (photo) dt = 0; now += dt; U.time.value = now; if (day && !paused) hour = (hour + dt / 75) % 24; if (!photo) { transit.update(paused || !playing ? 0 : dt); if (!transit.riding) me.update(paused ? 0 : dt, now); }
     if (!playing && !D.free) { const a = calm ? 2.2 : 2.2 + now * .035, r = 1500; cam.position.set(-250 + Math.sin(a) * r * 1.35, 560, 60 + Math.cos(a) * r); cam.lookAt(-150, 60, 40); if (innerWidth > 800) cam.setViewOffset(innerWidth, innerHeight, -innerWidth * .16, 0, innerWidth, innerHeight); else cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * .14, innerWidth, innerHeight); } else if (cam.view?.enabled) cam.clearViewOffset();
     if (watch && !photo && !D.free) watchCam(real); if (photo && !D.free) photoCam(real);
     if (D.free) { cam.position.set(...D.free[0]); cam.lookAt(...D.free[1]); }
     cam.near = cam.position.y - w.heightAt(cam.position.x, cam.position.z) > 160 ? 3 : .3; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-    const foc = D.free ? cam.position.clone().lerp(v.set(...D.free[1]), Math.min(1, 14 / cam.position.distanceTo(v))) : photo ? cam.position : watch ? wat : playing ? me.pos : cam.position; U.focus.value.copy(foc); life.update(dt, now, hour, watch || photo || transit.riding ? FAR : me.pos, foc); show.update(dt, now, hour, foc, life); { const c = cam.position, s = Math.min(1, w.shadeAt(c.x, c.z) * 1.9) * (c.y - w.heightAt(c.x, c.z) < 9 ? 1 : 0); post.eye.v += (s - post.eye.v) * (D.hold ? 1 : Math.min(1, real * 1.5)); } crowd.flush(); places.update(dt, now); if(places.mineInterior){const inside=w.mine.containsBody(me.pos.x,me.pos.y,me.pos.z,.4,1.8);places.mineInterior.visible=inside;if(places.minePortalCap)places.minePortalCap.visible=!inside;} sand.update(dt, now, { me, vehicles, life, camera: cam }); sky.update(hour, now, foc); land.update(cam.position, D.hold); water.update(cam.position); U.eye.value.copy(cam.position); cam.getWorldDirection(U.fwd.value); nature.update(cam, foc);
+    const foc = D.free ? cam.position.clone().lerp(v.set(...D.free[1]), Math.min(1, 14 / cam.position.distanceTo(v))) : photo ? cam.position : watch ? wat : playing ? me.pos : cam.position; U.focus.value.copy(foc); life.update(dt, now, hour, watch || photo || transit.riding ? FAR : me.pos, foc); show.update(dt, now, hour, foc, life); { const c = cam.position, s = Math.min(1, w.shadeAt(c.x, c.z) * 1.9) * (c.y - w.heightAt(c.x, c.z) < 9 ? 1 : 0); post.eye.v += (s - post.eye.v) * (D.hold ? 1 : Math.min(1, real * 1.5)); } crowd.flush(); places.update(dt, now); places.mineScene.update(me.pos, cam); sand.update(dt, now, { me, vehicles, life, camera: cam }); sky.update(hour, now, foc); land.update(cam.position, D.hold); water.update(cam.position); U.eye.value.copy(cam.position); cam.getWorldDirection(U.fwd.value); nature.update(cam, foc);
     if ((sec -= dt) < 0) { sec = .22; near.length = 0; if (U.night.value > .05) { for (const l of places.lamps) { const d = (l[0] - foc.x) ** 2 + (l[2] - foc.z) ** 2; if (d < 4900) near.push([d, l]); } near.sort((a, b) => a[0] - b[0]); } glow.forEach((g, i) => { g.intensity = near[i] ? U.night.value * 42 : 0; if (near[i]) g.position.set(near[i][1][0] + .3, near[i][1][1], near[i][1][2]); }); if (playing) hud(); }
     if (playing) labels(); if ((talkT -= dt) < 0 && !$('talk').hidden) $('talk').hidden = true; if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on');
     const h = w.heightAt(me.pos.x, me.pos.z), m = w.matAt(me.pos.x, me.pos.z), lo = Math.max(0, 1 - me.pos.y / 60);
@@ -185,7 +195,7 @@ async function boot() {
       const label = me.ride?.type === 'car' ? 'Brake' : 'Up';
       if ($('bup').textContent !== label) $('bup').textContent = label;
     }
-    const t = me.nearest(), pr = $('prompt'); pr.hidden = !(t || me.ride); const k = touch ? '' : 'E  '; const busHint = transit.prompt(); if (busHint) { pr.hidden = false; pr.textContent = (transit.riding || busHint.startsWith("Board ") ? k : "") + busHint; } else if (me.ride) pr.textContent = k + 'Get out' + (!touch && me.ride.type === 'car' ? '   ·   Space  Brake' : ''); else if (t) pr.textContent = k + (t.g ? { car: 'Drive', bike: 'Ride the bike', boat: 'Take the boat' }[t.type] : 'Talk to ' + t.name); document.body.classList.toggle('fly', me.mode === 'fly'); $('bfly').setAttribute('aria-pressed', me.mode === 'fly'); $('buse').disabled = pr.hidden;
+    const t = me.nearest(), pr = $('prompt'); pr.hidden = !(t || me.ride || me.mineRide); const k = touch ? '' : 'E  '; const busHint = transit.prompt(); if (busHint) { pr.hidden = false; pr.textContent = (transit.riding || busHint.startsWith("Board ") ? k : "") + busHint; } else if (me.mineRide) pr.textContent = k + 'Get out   ·   W/S  Roll   ·   Space  Brake'; else if (t?.motion) pr.textContent = k + 'Ride mine cart'; else if (me.ride) pr.textContent = k + 'Get out' + (!touch && me.ride.type === 'car' ? '   ·   Space  Brake' : ''); else if (t) pr.textContent = k + (t.g ? { car: 'Drive', bike: 'Ride the bike', boat: 'Take the boat' }[t.type] : 'Talk to ' + t.name); document.body.classList.toggle('fly', me.mode === 'fly'); $('bfly').setAttribute('aria-pressed', me.mode === 'fly'); $('buse').disabled = pr.hidden;
     let b = '', d = 105; for (const [nm, x, y] of PL) { const p = w.map(x, y), q = Math.hypot(p[0] - me.pos.x, p[1] - me.pos.z); if (q < d) { d = q; b = nm; } } if (b && b !== area && me.mode !== 'fly') toast(b); if (b) area = b;
   }
   function labels() { life.list.forEach((p, i) => { const e = names[i], d = Math.hypot(p.x - cam.position.x, p.y - cam.position.y, p.z - cam.position.z); const bub = p.bub > 0 && !(p.wait > 0); if (e.on !== (bub ? p.txt : '')) { e.on = bub ? p.txt : ''; e.b.textContent = e.on; e.classList.toggle('say', bub); } if (p.hidden || d > (bub ? 44 : watch ? 0 : 13) || paused || photo) { if (e.style.display !== 'none') e.style.display = 'none'; return; } v.set(p.x, p.y + 2.2, p.z).project(cam); if (v.z > 1) { e.style.display = 'none'; return; } e.style.display = 'block'; e.style.transform = `translate(-50%,-100%) translate(${((v.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - v.y) / 2 * innerHeight).toFixed(1)}px)`; e.style.opacity = w.clamp(((bub ? 44 : 13) - d) / 4); }); }
