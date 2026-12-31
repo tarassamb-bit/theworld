@@ -332,7 +332,8 @@ export function makeSound() {
       const paused = s.paused === true;
 
       // Engine: follows throttle and speed with gear steps for cars, steady for boats
-      const wantEngine = s.ride && (s.rideType === 'car' || s.rideType === 'boat') && !paused;
+      // s.motor is true when riding a car or boat (set in main.js)
+      const wantEngine = s.motor && !paused;
       const isFast = s.ride && s.rideFast === true;
       const isBoat = s.ride && s.rideType === 'boat';
       const engineType = isFast ? 'fast' : isBoat ? 'boat' : 'normal';
