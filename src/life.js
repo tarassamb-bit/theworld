@@ -191,11 +191,29 @@ export function makeLife(U, P, crowd, scene, show, jobs) {
   const R = w.rng(31), pick = a => a[R() * a.length | 0], S = P.spots, list = [], H = P.homes, bikes = new THREE.InstancedMesh(bikeKit('#e2725b').build(), paint(U), jobs.length + 1); bikes.frustumCulled = false; bikes.castShadow = true; scene.add(bikes);
   const used = {}; jobs.forEach(([job, a, b], i) => {
     const h = H[a + (used[a] = (used[a] ?? -1) + 1) % Math.max(1, b - a)] || H[0], work = S[job], female = i % 2; crowd.look(i + 1, pick(['#f6cfae', '#e8b48c', '#c98d63', '#a56b45', '#7d4d31', '#fbdcc4']), pick(['#e2725b', '#4f9d8f', '#f2b84b', '#5b86b8', '#c9606f', '#fffaf0', '#7a9e57', '#9b7cc8']), pick(['#4a5a78', '#7a6048', '#3f4a52', '#8a7a62', '#5a4a6a']), pick(['#2b2024', '#5a3825', '#8a5a34', '#d9a657', '#b8462f', '#d8d2cc']), job === 'farm' ? 4 : female ? pick([2, 2, 3]) : pick([1, 1, 4]));
-    list.push({ i: i + 1, name: NAMES[i], job, title: JOB[job], h, work: work ? work[(used[job] = (used[job] ?? -1) + 1) % work.length] : null, x: h.x, z: h.z, y: 0, ry: 0, ph: R() * 6, path: null, state: '', off: R(), size: .93 + R() * .12, said: 0, main: a === 0 });
+    const walkSpeed = 2.0 + R() * 1.0;
+    const pathSide = pick([-1, 1]);
+    list.push({ i: i + 1, name: pick(NAMES), job, title: JOB[job], h, work: work ? work[(used[job] = (used[job] ?? -1) + 1) % work.length] : null, x: h.x, z: h.z, y: 0, ry: 0, ph: R() * 6, path: null, state: '', off: R() * 24, walkSpeed, pathSide, size: .93 + R() * .12, said: 0, main: a === 0 });
   });
   const DOES = { shop: 'Selling at the market', cafe: 'Making coffee', harbor: 'Working on the boats', build: 'Building', farm: 'Working in the fields', mine: 'Digging for crystals', power: 'Looking after the power', free: 'Looking around' }, FUN = { sit: 'Sitting on a bench', eat: 'Having a snack', beach: 'Lying in the sun', hike: 'Enjoying the view', fish: 'Fishing' }; let chatT = 1; const chat = (dt, me) => { if ((chatT -= dt) > 0) return; chatT = 1.1 + R() * 1.4; const n = list.filter(p => !p.hidden && !p.path && !(p.bub > 0) && Math.hypot(p.x - me.x, p.z - me.z) < 45); if (!n.length) return; const p = pick(n), e = p.goal.ev; if (e && R() < .75) { const y = p.act === 'cheer' ? YELL.cheer : YELL[e.id]; if (y) { p.txt = pick(y); p.bub = 2.6; return; } } const o = n.find(q => q !== p && Math.hypot(q.x - p.x, q.z - p.z) < 4.5); if (!o) return; const c = pick(TALK); p.txt = c[0]; p.bub = 3.4; o.txt = c[1]; o.bub = 6.4; o.wait = 3; };
-  const fun = ['sit', 'eat', 'beach', 'sit', 'hike', 'fish', 'beach'], plan = (p, hr) => { const ev = p.main && eventAt(hr - p.off * .16 + .22); if (ev && (!ev.who || ev.who.includes(p.job))) return 'ev:' + ev.id + ev.from; const h = hr - p.off * 1.1; if (h < 6 || h >= 21.2) return 'home'; if (h < 7.7) return 'garden'; if (h < 16.6) return p.work ? 'work' : 'roam' + (h / 2.2 | 0); return h < 19.6 ? 'fun' : 'garden'; };
-  const goal = (p, s, hr) => { if (s.startsWith('ev:')) { const e = eventAt(hr - p.off * .16 + .22), n = list.filter(q => q.main && (!e.who || e.who.includes(q.job))).indexOf(p); return { ...show.slotOf(e, n), ev: e }; } if (s === 'home' || s === 'garden') return { x: p.h.x + (R() - .5) * 3, z: p.h.z + 1 + R() * 2, ry: R() * 6, act: 'idle' }; if (s === 'work') return { ...p.work, act: p.job === 'farm' || p.job === 'build' || p.job === 'mine' ? 'work' : 'idle' }; let k = pick(fun); if (!S[k].some(a => Math.hypot(a.x - p.x, a.z - p.z) < 900)) k = 'sit'; const near = [...S[k]].sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)), t = near[R() * Math.min(near.length, 5) | 0]; return { k, x: t.x + (k === 'hike' ? (R() - .5) * 3 : 0), z: t.z, ry: t.ry, act: k === 'sit' || k === 'beach' || k === 'fish' ? 'sit' : k === 'eat' ? 'sit' : 'idle' }; };
+  const fun = ['sit', 'eat', 'beach', 'sit', 'hike', 'fish', 'beach'], plan = (p, hr) => { const ev = p.main && eventAt(hr - p.off * .5 + .22); if (ev && (!ev.who || ev.who.includes(p.job))) return 'ev:' + ev.id + ev.from; const h = hr - p.off * 1.1; if (h < 6 || h >= 21.2) return 'home'; if (h < 7.7) return 'garden'; if (h < 16.6) return p.work ? 'work' : 'roam' + (h / 2.2 | 0); return h < 19.6 ? 'fun' : 'garden'; };
+  const goal = (p, s, hr) => {
+    if (s.startsWith('ev:')) {
+      const e = eventAt(hr - p.off * .5 + .22);
+      const eligible = list.filter(q => q.main && (!e.who || e.who.includes(q.job)));
+      const n = eligible.indexOf(p);
+      const slot = show.slotOf(e, n);
+      const jitter = 2.0 + R() * 2.0;
+      return { ...slot, ev: e, x: slot.x + (R() - .5) * jitter, z: slot.z + (R() - .5) * jitter };
+    }
+    if (s === 'home' || s === 'garden') return { x: p.h.x + (R() - .5) * 3, z: p.h.z + 1 + R() * 2, ry: R() * 6, act: 'idle' };
+    if (s === 'work') return { ...p.work, act: p.job === 'farm' || p.job === 'build' || p.job === 'mine' ? 'work' : 'idle' };
+    let k = pick(fun);
+    if (!S[k].some(a => Math.hypot(a.x - p.x, a.z - p.z) < 900)) k = 'sit';
+    const near = [...S[k]].sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));
+    const t = near[R() * Math.min(near.length, 5) | 0];
+    return { k, x: t.x + (k === 'hike' ? (R() - .5) * 3 : 0), z: t.z, ry: t.ry, act: k === 'sit' || k === 'beach' || k === 'fish' ? 'sit' : k === 'eat' ? 'sit' : 'idle' };
+  };
   let first = true; const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Eu = new THREE.Euler(), V = new THREE.Vector3(), O = new THREE.Vector3(), pos = {};
   // animals
   const sk = new Kit(); sk.add(ball(2), '#fffaf0', 0, .62, 0, .38, .36, .55); for (let i = 0; i < 9; i++) sk.add(ball(1), '#fff6e8', Math.cos(i * 2.4) * .24, .72 + Math.sin(i * 1.7) * .13, -.42 + i * .1, .2, .2, .2); sk.add(ball(1), '#4a4048', 0, .82, .62, .16, .18, .22); sk.add(ball(1), '#fffaf0', 0, .98, .55, .16, .1, .14); for (const [x, z] of [[-.2, -.3], [.2, -.3], [-.2, .3], [.2, .3]]) sk.cyl('#4a4048', x, 0, z, .055, .4, { n: 6 }); for (const s of [-1, 1]) sk.add(ball(0), '#4a4048', s * .19, .87, .55, .09, .04, .05);
@@ -213,7 +231,23 @@ export function makeLife(U, P, crowd, scene, show, jobs) {
         const s = plan(p, hr); if (s !== p.state) { p.state = s; const g = p.goal = goal(p, s, hr); if (first) { p.x = g.x; p.z = g.z; p.path = null; } else { const r = route(p.x, p.z, g.x, g.z); p.path = r.p; p.k = 0; p.fast = r.len > 170; } }
         let act = p.goal.act, look = 0, sp = 0; const dm = Math.hypot(me.x - p.x, me.z - p.z);
         if (p.talk > 0) { p.talk -= dt; act = 'talk'; p.ry = turn(p.ry, Math.atan2(me.x - p.x, me.z - p.z), dt * 6); }
-        else if (p.path) { const q = p.path[p.k], dx = q[0] - p.x, dz = q[1] - p.z, d = Math.hypot(dx, dz), last = p.k === p.path.length - 1, wheels = p.fast && !w.walkOnly(p.x, p.z); sp = wheels ? 9 : 2.3; { const e = Math.hypot(eye.x - p.x, eye.z - p.z); if (e > 170) sp *= wheels ? 7 : 5; } if (d < (last ? .3 : 2.2)) { if (last) p.path = null; else p.k++; } else { const m = Math.min(d, sp * dt); p.x += dx / d * m; p.z += dz / d * m; p.ry = turn(p.ry, Math.atan2(dx, dz), dt * 5); if (Math.hypot(eye.x - p.x, eye.z - p.z) < 300) { pos.x = p.x; pos.z = p.z; pos.y = p.y + .2; w.collide(pos, .35); p.x = pos.x; p.z = pos.z; } } act = wheels && !w.walkOnly(p.x, p.z) ? 'bike' : 'walk'; p.ph += dt * sp * (wheels ? .9 : 2.9); }
+        else if (p.path) {
+          const q = p.path[p.k], dx = q[0] - p.x, dz = q[1] - p.z, d = Math.hypot(dx, dz), last = p.k === p.path.length - 1, wheels = p.fast && !w.walkOnly(p.x, p.z);
+          sp = wheels ? 9 : p.walkSpeed;
+          { const e = Math.hypot(eye.x - p.x, eye.z - p.z); if (e > 170) sp *= wheels ? 7 : 5; }
+          if (d < (last ? .3 : 2.2)) { if (last) p.path = null; else p.k++; }
+          else {
+            const m = Math.min(d, sp * dt);
+            const side = p.pathSide * .8;
+            const ndx = -dz / d * side, ndz = dx / d * side;
+            p.x += dx / d * m + ndx * dt * sp * .3;
+            p.z += dz / d * m + ndz * dt * sp * .3;
+            p.ry = turn(p.ry, Math.atan2(dx, dz), dt * 5);
+            pos.x = p.x; pos.z = p.z; pos.y = p.y + .2; w.collide(pos, .35); p.x = pos.x; p.z = pos.z;
+          }
+          act = wheels && !w.walkOnly(p.x, p.z) ? 'bike' : 'walk';
+          p.ph += dt * sp * (wheels ? .9 : 2.9);
+        }
         else if (p.goal.live) { const q = p.goal.live(), dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); act = q.act; if (q.slide) { const m = Math.min(1, dt * 3); p.x += dx * m; p.z += dz * m; p.ry = turn(p.ry, q.ry, dt * 5); } else if (d > (p.mv ? .25 : 1)) { p.mv = 1; const m = Math.min(d, (d > 6 ? 7.5 : q.sp) * dt); p.x += dx / d * m; p.z += dz / d * m; p.ry = turn(p.ry, Math.atan2(dx, dz), dt * 8); act = d > 1.2 || q.sp > 4 ? 'run' : 'walk'; sp = q.sp; p.ph += dt * (4 + sp * 1.2); } else { p.mv = 0; p.ry = turn(p.ry, q.ry, dt * 7); } }
         else { p.ry = turn(p.ry, p.goal.ry, dt * 4); if (dm < 5 && act === 'idle') { act = dm < 3.5 ? 'wave' : 'idle'; p.ry = turn(p.ry, Math.atan2(me.x - p.x, me.z - p.z), dt * 5); } }
         p.y = w.groundAt(p.x, p.z, (first ? 1e9 : p.y + .6)); const wl = w.waterAt(p.x, p.z); if (wl - p.y > 1.1) { p.y = wl - 1.18; if (act !== 'sit') act = 'swim'; } p.hidden = s === 'home' && !p.path; p.doing = p.talk > 0 ? 'Talking to you' : p.path ? (act === 'bike' ? 'Cycling' : 'Walking') + (p.goal.ev ? ' to the ' + p.goal.ev.name.toLowerCase() : s === 'work' ? ' to work' : s === 'home' || s === 'garden' ? ' home' : '') : p.goal.ev ? (act === 'watch' || act === 'cheer' && p.goal.pl === undefined ? 'Watching the match' : act === 'guitar' ? 'Playing the guitar' : act === 'dance' ? 'Dancing by the fire' : p.goal.ev.doing) : p.hidden ? 'Asleep' : s === 'work' ? DOES[p.job] : s === 'garden' ? 'In the garden' : p.goal.k ? FUN[p.goal.k] : 'Looking around'; p.act = act; crowd.pose(p.i, act, p.ph, 1, t, look); const bk = act === 'bike'; crowd.place(p.i, p.x, p.y + (act === 'sit' || act === 'eat' ? .02 : 0), p.z, p.ry, p.hidden ? 0 : p.size); if (bk) { Eu.set(0, p.ry, 0); M.compose(V.set(p.x, p.y, p.z), Q.setFromEuler(Eu), O.set(1, 1, 1)); bikes.setMatrixAt(nb++, M); }
