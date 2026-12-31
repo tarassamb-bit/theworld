@@ -26,7 +26,7 @@ h1{margin:0;font-size:clamp(56px,10vw,136px);line-height:.88;font-weight:800;let
 #hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .5s}.play #hud{opacity:1}#hud button,#hud canvas{pointer-events:auto}body:not(.play) #hud *{pointer-events:none!important;visibility:hidden}
 #names{position:absolute;inset:0;z-index:0;isolation:isolate}#corner{position:absolute;z-index:1;top:14px;right:14px;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
 #mini{width:132px;height:132px;border-radius:50%;border:5px solid var(--paper);cursor:pointer;background:var(--sea)}
-#info{color:#fff;font-weight:600;text-align:right;text-shadow:0 1px 5px rgba(12,40,66,.85)}#clock{font-size:22px;font-weight:800;line-height:1}
+#info{color:#fff;font-weight:600;text-align:right;text-shadow:0 1px 5px rgba(12,40,66,.85)}#coords{font-size:14px;font-variant-numeric:tabular-nums;margin-top:4px}#clock{font-size:22px;font-weight:800;line-height:1}
 #row{display:flex;gap:8px}
 #prompt{position:absolute;left:50%;bottom:calc(26px + 4vh);transform:translateX(-50%);font-size:19px;white-space:pre}
 #toast{position:absolute;left:50%;top:9vh;transform:translate(-50%,-8px);font-size:clamp(28px,4.4vw,46px);font-weight:800;color:#fff;text-shadow:0 .04em 0 #17324a,0 2px 14px rgba(12,40,66,.6);opacity:0;transition:.4s;white-space:nowrap}#toast.on{opacity:1;transform:translate(-50%,0)}
@@ -68,7 +68,7 @@ h1{margin:0;font-size:clamp(56px,10vw,136px);line-height:.88;font-weight:800;let
 <div id="hud">
   <div id="names"></div>
   <div id="toast" role="status"></div>
-  <div id="corner"><canvas id="mini" title="Open the map"></canvas><div id="info"><div id="clock"></div><div id="alt"></div></div><div id="row"><button id="bwatch">Watch</button><button id="bphoto">Photo</button><button id="bmap">Map</button><button id="bmenu">Menu</button></div></div>
+  <div id="corner"><canvas id="mini" title="Open the map"></canvas><div id="info"><div id="clock"></div><div id="coords"></div><div id="alt"></div></div><div id="row"><button id="bwatch">Watch</button><button id="bphoto">Photo</button><button id="bmap">Map</button><button id="bmenu">Menu</button></div></div>
   <div id="talk" hidden><b id="who"></b><span id="job"></span><div id="line"></div></div>
   <div id="now"><div><small id="nowl"></small><span id="nowt"></span></div><button id="nowgo">Watch</button></div>
   <div id="watch"><p><span id="wname"></span><span id="wdo"></span></p><div><button id="wprev">Back</button><button id="wnext">Next</button><button id="wjoin">Go there</button><button id="wstop">Stop</button></div></div>

@@ -1,17 +1,17 @@
 // Terrain mesh with levels of detail, and its ground shader
 import * as THREE from 'three';
 import * as w from './world.js';
-const { NX, NZ, CELL, X0, Z0, H, GLSL } = w;
+const { NX, NZ, CELL, X0, Z0, GLSL } = w;
 const N = 64;
 
 export function makeLand(T, U, art) {
   const group = new THREE.Group(), H = w.H, chunks = [], idx = {};
   const mat = new THREE.MeshLambertMaterial();
   mat.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { tH: { value: T.height }, tN: { value: T.normal }, tA: { value: T.z1 }, tB: { value: T.z2 }, tR: { value: T.road }, tC: { value: T.cover }, tG: { value: art.ground }, tGN: { value: art.groundN }, uT: U.time, uNight: U.night });
+    Object.assign(s.uniforms, { tH: { value: T.height }, tN: { value: T.normal }, tA: { value: T.z1 }, tB: { value: T.z2 }, tR: { value: T.road }, uP: { value: new THREE.Vector3(...w.plazas[0]) }, tC: { value: T.cover }, tG: { value: art.ground }, tGN: { value: art.groundN }, uT: U.time, uNight: U.night });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(transformed,1.)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vW; uniform sampler2D tN,tA,tB,tR,tC; uniform highp sampler2DArray tG,tGN; uniform float uT,uNight; ${GLSL}
+varying vec3 vW; uniform sampler2D tN,tA,tB,tR,tC; uniform highp sampler2DArray tG,tGN; uniform float uT,uNight; uniform vec3 uP; ${GLSL}
 #define C(r,g,b) (pow(vec3(r,g,b)/255.,vec3(2.2)))
 vec3 gN; vec3 aC; vec2 aN; float aS;
 // one kind of ground: two sizes of the same photo so no repeat shows, blended by how high its bumps are
@@ -29,8 +29,8 @@ vec3 rockSide(float l,vec3 q,vec3 dx,vec3 dy,vec3 bw,float s,out vec3 nn){ vec3 
  vec2 cov=texture2D(tC,(p-ORG)/vec2(${w.W.toFixed(1)},${w.L.toFixed(1)})).rg; float can=cov.r; vec4 r=texture2D(tR,(p-ORG)/vec2(${w.W.toFixed(1)},${w.L.toFixed(1)}));
  vec3 md=meadow(p); float yard=cov.g; md=mix(md,vec3(.95,1.12,.8),yard*.7);
  float high=smoothstep(150.,330.,vW.y), cliff=smoothstep(.24,.40,slope+(n2-.5)*.10+(n3-.5)*.06+a.a*.05+high*.05), river=1.-smoothstep(9.,17.,nt.a*63.75+n2*5.), shore=1.-smoothstep(.7,2.8,vW.y+n2*1.6);
- float lit=clamp(smoothstep(.16,.55,can+(n2-.5)*.3+(n3-.5)*.2)*.9*(a.g+a.r*.5+a.a*.6)+a.g*.12,0.,1.); float rd=smoothstep(.36,.62,r.r+(n3-.5)*.30+(n2-.5)*.10), pv=smoothstep(.4,.56,r.g+(n3-.5)*.12), crownF=smoothstep(.955,1.,r.r)*smoothstep(.40,.62,n2+n3*.3);
- vec2 ax; vec3 pc=parcel(p,ax); float fld=b.x*smoothstep(1.,2.2,pc.y+n3)*(1.-smoothstep(.05,.11,slope))*(1.-smoothstep(.15,.4,yard))*smoothstep(12.,22.,nt.a*63.75+n2*4.); float row=sin(pc.z*2.5133)*.5+.5; row=mix(.5,row,1.-smoothstep(90.,300.,dist));
+ float lit=clamp(smoothstep(.16,.55,can+(n2-.5)*.3+(n3-.5)*.2)*.9*(a.g+a.r*.5+a.a*.6)+a.g*.12,0.,1.); float rd=smoothstep(.36,.62,r.r+(n3-.5)*.30+(n2-.5)*.10), pv=smoothstep(.4,.56,r.g+(n3-.5)*.12), crownF=smoothstep(.88,1.,r.r)*.15;
+ vec2 ax; vec3 pc=parcel(p,ax); float fld=smoothstep(.45,.75,texture2D(tB,uv).r)*smoothstep(2.4,3.4,pc.y+n3*.35)*(1.-smoothstep(.05,.11,slope))*fieldClearance(r.rg,yard)*smoothstep(12.,22.,nt.a*63.75+n2*4.); float row=.5-.5*cos(pc.z*2.5133-1.5708); row=mix(.5,row,1.-smoothstep(90.,300.,dist));
  aC=vec3(0.); aN=vec2(0.); aS=1e-5;
  float open=(1.-cliff)*(1.-rd*.96)*(1.-pv)*(1.-river);
  float gw=(a.r+a.g+b.x+a.a*(1.-high))*(1.-lit)*open*(1.-shore)*(1.-fld*.9); lay(0.,gw,p,dx,dy,.42,md*vec3(1.08,1.0,.86)*(.90+.3*n3),nearF);
@@ -40,6 +40,14 @@ vec3 rockSide(float l,vec3 q,vec3 dx,vec3 dy,vec3 bw,float s,out vec3 nn){ vec3 
  lay(5.,rd*(1.-pv)*(1.-crownF*.8)+fld*.55,p,dx,dy,.40,mix(vec3(1.25,1.55,1.95),vec3(.9,.78,.68),fld),nearF); lay(0.,rd*crownF*.9,p,dx,dy,.5,md,nearF);
  lay(8.,pv,p,dx,dy,.30,vec3(.92,.86,.76),max(nearF,.3)); lay(4.,river*smoothstep(-1.6,1.2,vW.y),p,dx,dy,.5,vec3(1.3),nearF);
  vec3 col=aC/aS; vec3 tn=vec3(aN.x,0.,aN.y)/aS*1.15*nearF;
+ // the main square: rings of slabs around the fountain, with darker bands
+ float sd=distance(p,uP.xy), px=max(fwidth(sd),.02), sq=1.-smoothstep(-px,px,sd-uP.z-.35); if(sq>.01){ float close=1.-smoothstep(40.,160.,dist), row=floor(sd/.875), cnt=floor((row+.5)*4.2)+1.; vec2 e=p-uP.xy, f=vec2((atan(e.y,e.x)/6.28319+.5)*cnt,sd/.875); float id=h21(vec2(mod(floor(f.x),cnt),row)+7.); f=fract(f); f=min(f,1.-f)*vec2(6.28319*max(sd,1.)/cnt,.875); float seam=(1.-smoothstep(.014,.034+px*.6,min(f.x,f.y)))*close;
+  // Pale limestone promenade with a narrow slate inlay at each edge.
+  float border=min(min(abs(sd-9.2),abs(sd-20.6)),abs(sd-uP.z+1.15));
+  vec3 S=mix(C(203.,195.,178.),C(232.,226.,210.),id);
+  S=mix(S,mix(C(205.,150.,112.),C(222.,172.,132.),id),smoothstep(9.2-px,9.2+px,sd)*(1.-smoothstep(20.6-px,20.6+px,sd))*step(.5,fract(floor(sd/.875)/4.))*.55);
+  S=mix(S,C(104.,123.,125.),1.-smoothstep(.15-px,.15+px,border));
+  S*=.9+.2*mix(.5,vn(p*9.),close); col=mix(col,mix(S,C(120.,108.,92.),seam*.65)*.95,sq); tn*=1.-sq*.85; }
  // crops
  if(fld>.02){ float k=pc.x; vec3 cr=k<.26?mix(C(150.,112.,48.),C(206.,170.,88.),row):k<.42?mix(C(70.,92.,34.),C(112.,136.,52.),row):k<.54?mix(C(84.,62.,44.),C(122.,94.,68.),row):k<.70?mix(C(98.,96.,66.),C(118.,92.,150.),smoothstep(.3,.8,row)):k<.82?mix(C(84.,92.,36.),C(196.,162.,44.),row*.8):mix(C(120.,98.,68.),C(82.,104.,42.),smoothstep(.4,.8,row)); col=mix(col,cr*(.8+.4*n3)*(.85+.3*n2),fld*mix(.8,.45,nearF)); }
  // bare rock on steep ground, in three sizes
@@ -66,18 +74,41 @@ vec3 rockSide(float l,vec3 q,vec3 dx,vec3 dy,vec3 bw,float s,out vec3 nn){ vec3 
     e.forEach((k, i) => { const o = (r * r + i) * 3; P[o] = P[k * 3]; P[o + 1] = P[k * 3 + 1] - 5 * st; P[o + 2] = P[k * 3 + 2]; Nn[o + 1] = 1; });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Nn, 3)); g.setIndex(ix); g.computeBoundingSphere(); return [g, lo, hi];
   }
+  // The coarser triangles share the fine grid's diagonal. Their worst height
+  // error occurs at a fine vertex, so check only the vertices supporting sites.
+  function detailLimit(ci, cj) {
+    let limit = 8;
+    const x0 = X0 + ci * N * CELL, z0 = Z0 + cj * N * CELL;
+    for (const { x, z, r } of w.buildingSites) {
+      const left = Math.max(0, Math.floor((x - r - x0) / CELL));
+      const top = Math.max(0, Math.floor((z - r - z0) / CELL));
+      const right = Math.min(N, Math.ceil((x + r - x0) / CELL));
+      const bottom = Math.min(N, Math.ceil((z + r - z0) / CELL));
+      for (let j = top; j <= bottom; j++) for (let i = left; i <= right; i++) {
+        const px = x0 + i * CELL, pz = z0 + j * CELL, y = w.heightAt(px, pz);
+        for (let step = 2; step <= limit; step *= 2) {
+          if (Math.abs(w.heightAt(px, pz, step) - y) > .35) limit = step / 2;
+        }
+        if (limit === 1) return 1;
+      }
+    }
+    return limit;
+  }
   for (let j = 0; j < Math.ceil((NZ - 1) / N); j++) for (let i = 0; i < (NX - 1) / N; i++) {
-    const [g, , hi] = geo(i, j, 8); if (hi < -40) continue;
-    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m); chunks.push({ m, i, j, x: X0 + (i + .5) * N * CELL, z: Z0 + (j + .5) * N * CELL, lod: { 8: g }, cur: 8 });
+    const limit = detailLimit(i, j);
+    const [g, , hi] = geo(i, j, limit); if (hi < -40) continue;
+    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m); chunks.push({ m, i, j, x: X0 + (i + .5) * N * CELL, z: Z0 + (j + .5) * N * CELL, limit, lod: { [limit]: g }, cur: limit });
   }
   let q = 1;
   return { group, set quality(v) { q = v; }, update(c, now) {
     let made = 0;
     for (const k of chunks) {
-      const d = Math.max(0, Math.hypot(c.x - k.x, c.z - k.z) - 270) + Math.max(0, c.y - 250) * .6, st = d < 330 * q ? 1 : d < 1100 * q ? 2 : d < 2600 * q ? 4 : 8;
+      const d = Math.max(0, Math.hypot(c.x - k.x, c.z - k.z) - 270) + Math.max(0, c.y - 250) * .6, desired = d < 330 * q ? 1 : d < 1100 * q ? 2 : d < 2600 * q ? 4 : 8;
+      const st = Math.min(desired, k.limit);
+      k.m.castShadow = desired === 1;
       if (st === k.cur) continue;
       if (!k.lod[st]) { if (!now && made > 1) continue; made++; k.lod[st] = geo(k.i, k.j, st)[0]; }
-      k.m.geometry = k.lod[st]; k.cur = st; k.m.castShadow = st === 1;
+      k.m.geometry = k.lod[st]; k.cur = st;
     }
   } };
 }

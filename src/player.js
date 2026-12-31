@@ -1,27 +1,128 @@
 // You: walking, running, jumping, climbing, swimming, flying, driving; and the camera
 import * as THREE from 'three';
 import * as w from './world.js';
-import { turn, settle } from './life.js';
+import { turn, settle, vehicleGround } from './life.js';
 const { clamp, lerp } = w, V = () => new THREE.Vector3();
+const CART_GRAVITY = 16;
 export function makePlayer(crowd, cam, vehicles, life) {
   const p = { pos: V(), vel: V(), yaw: 0, mode: 'walk', act: 'idle', ph: 0, air: 0, ride: null, near: null, speed: 0, tilt: 0 }, c = { yaw: 0, pitch: .22, dist: 5.6, d: 5.6, at: V(), first: false }, inp = { x: 0, y: 0, up: 0, run: false, jump: false }; p.cam = c; p.inp = inp;
   crowd.look(0, '#f0c4a0', '#2f86c8', '#4a5468', '#4a2f22', 1); const fwd = V(), tmp = V(); let lastDrag = -9, T = 0;
+  const groundRotation = new THREE.Quaternion(), airRotation = new THREE.Quaternion(), airAngles = new THREE.Euler(0, 0, 0, 'YXZ');
+  let cartAirborne = false, cartVy = 0;
   p.dragged = () => lastDrag = T;
   p.goto = (x, z, yaw) => { if (p.ride) leave(); p.pos.set(x, Math.max(w.groundAt(x, z), w.waterAt(x, z)) + .1, z); p.vel.set(0, 0, 0); if (yaw !== undefined) { p.yaw = yaw; c.yaw = yaw; } c.at.copy(p.pos); };
   p.fly = v => { if (p.ride) leave(); p.mode = v ? 'fly' : 'walk'; if (v) { p.vel.set(0, 5, 0); p.pos.y += .5; } };
-  function leave() { const v = p.ride, s = Math.sin(v.yaw), k = Math.cos(v.yaw); p.ride = null; p.mode = 'walk'; v.v = 0; for (const [a, b] of [[1.9, 0], [-1.9, 0], [0, -3], [0, 3], [3.4, 0], [-3.4, 0]]) { const x = v.g.position.x + k * a + s * b, z = v.g.position.z - s * a + k * b, g = w.groundAt(x, z, v.g.position.y + 2.2, 0), wa = w.waterAt(x, z); if (v.type !== 'boat' || g > wa - .6) { p.pos.set(x, Math.max(g, v.type === 'boat' ? wa : g), z); return; } } p.pos.copy(v.g.position); p.pos.x += k * 2; p.pos.z -= s * 2; }
-  p.use = () => { if (p.ride) return leave(); const n = p.near; if (!n) return; if (n.g) { p.ride = n; p.mode = 'ride'; n.v = 0; c.yaw = n.yaw; } else return n; };
+  function leave() {
+    const v = p.ride, o = v.g.position, s = Math.sin(v.yaw), k = Math.cos(v.yaw);
+    if (cartAirborne) settle(v, o.x, o.z, v.yaw, o.y);
+    v.exhaust?.forEach(plume => plume.visible = false);
+    cartAirborne = false; cartVy = 0;
+    p.ride = null; p.mode = 'walk'; v.v = 0;
+    for (const [a, b] of [[1.9, 0], [-1.9, 0], [0, -3], [0, 3], [3.4, 0], [-3.4, 0]]) { const x = o.x + k * a + s * b, z = o.z - s * a + k * b, g = w.groundAt(x, z, o.y + 2.2, 0), wa = w.waterAt(x, z); if (v.type !== 'boat' || g > wa - .6) { p.pos.set(x, Math.max(g, v.type === 'boat' ? wa : g), z); return; } }
+    p.pos.copy(o); p.pos.x += k * 2; p.pos.z -= s * 2;
+  }
+  p.use = () => { if (p.ride) return leave(); const n = p.near; if (!n) return; if (n.g) { p.ride = n; p.mode = 'ride'; n.v = n.st = 0; c.yaw = n.yaw; } else return n; };
   p.nearest = () => { if (p.ride) return p.near = null; let b = null, d = p.mode === 'fly' ? 6 : 3.4; for (const r of life.list) if (!r.hidden) { const q = Math.hypot(r.x - p.pos.x, r.z - p.pos.z) + Math.abs(r.y - p.pos.y) * .5 - .5; if (q < d) { d = q; b = r; } } for (const v of vehicles) { const q = Math.hypot(v.g.position.x - p.pos.x, v.g.position.z - p.pos.z) + Math.abs(v.g.position.y - p.pos.y) * .4 - (v.type === 'boat' ? 2.6 : v.type === 'car' ? .8 : 0); if (q < d) { d = q; b = v; } } return p.near = b; };
-  function ride(dt, t) {
-    const v = p.ride, o = v.g.position, boat = v.type === 'boat', bike = v.type === 'bike', fast = !!v.fast; let x = o.x, z = o.z;
-    // the rocket car: 250 km/h, hold the throttle at 250 for 3 s and it opens up to 500 km/h
-    if (fast) { if (inp.y > 0 && v.v > 68) v.hold = (v.hold || 0) + dt; else if (!(inp.y > 0)) v.hold = 0; if (v.hold > 3) v.open = true; if (v.v < 40) v.open = false; }
-    const max = fast ? (v.open ? 139 : 69) : (boat ? 17 : bike ? 13 : 26) * (inp.run ? 1.35 : 1);
-    v.v += inp.y * (fast ? 40 : boat ? 7 : bike ? 7 : 13) * dt * (inp.y * v.v < 0 ? 2.2 : 1); v.v *= 1 - dt * (inp.y ? .12 : boat ? .5 : .9); v.v = clamp(v.v, -max * .3, max); const st = clamp(Math.abs(v.v) / 5, 0, 1) * Math.sign(v.v) * (boat ? .9 : Math.max(fast ? .3 : -9, 1.6 - Math.abs(v.v) * .026)); v.st = lerp(v.st || 0, inp.x, Math.min(1, dt * 7)); v.yaw -= v.st * st * dt;
+  function cartInput(v, dt) {
+    const throttle = inp.jump ? 0 : inp.y;
+    if (v.fast) {
+      // Hold top speed for three seconds to unlock the rocket boost.
+      if (throttle <= 0) v.hold = 0;
+      else if (v.v > 68 && !cartAirborne) v.hold = (v.hold || 0) + dt;
+      if (v.hold > 3) v.open = true;
+      if (v.v < 40) v.open = false;
+    }
+    if (!cartAirborne) {
+      const top = v.fast ? (v.open ? 139 : 69) : inp.run ? 35.1 : 26;
+      if (inp.jump || throttle * v.v < 0) {
+        const brake = v.fast ? 115 : 38;
+        const left = Math.abs(v.v) - brake * dt;
+        // Once stopped, pull away at once. Resting at zero lets the slope roll
+        // the cart again, and the pedal would brake forever.
+        if (left > 0 || inp.jump) v.v = Math.sign(v.v) * Math.max(0, left);
+        else v.v = throttle * (v.fast ? 40 : 17) * dt;
+      } else if (throttle) {
+        v.v += (throttle * (v.fast ? 40 : 17) - .12 * v.v) * dt;
+        v.v = clamp(v.v, -top * .3, top);
+      } else {
+        v.v = Math.sign(v.v) * Math.max(0, Math.abs(v.v) * Math.exp(-.9 * dt) - 2 * dt);
+      }
+    }
+    // Return to centre and counter-steer faster than entering a turn.
+    const response = inp.x * v.st > 0 ? 23 : 38;
+    v.st = lerp(v.st || 0, inp.x, 1 - Math.exp(-response * dt));
+    const speed = Math.abs(v.v);
+    const rate = Math.min(speed * .48, 2.85 / (1 + speed * .026));
+    v.yaw -= v.st * Math.sign(v.v) * rate * (cartAirborne ? .28 : 1) * dt;
+  }
+  function driveCart(v, dt) {
+    if (dt <= 0) return;
+    // Keep terrain and obstacle samples close together even at rocket-car speed.
+    const steps = Math.ceil(Math.max(dt * 60, Math.abs(v.v) * dt / .8)), o = v.g.position;
+    dt /= steps;
+    for (let i = 0; i < steps; i++) {
+      cartInput(v, dt);
+      const speed = v.v, dy = (cartVy - CART_GRAVITY * dt / 2) * dt, predictedY = o.y + dy;
+      const n = { x: o.x + Math.sin(v.yaw) * speed * dt, y: (cartAirborne ? predictedY : o.y) + .1, z: o.z + Math.cos(v.yaw) * speed * dt };
+      const hit = w.collide(n, v.r, 1.6);
+      if (hit) v.v *= 1 - dt * 5;
+      const sampleY = cartAirborne ? Math.max(o.y, predictedY) : o.y, step = cartAirborne ? 0 : 1.4;
+      let center = w.groundAt(n.x, n.z, sampleY, step);
+      const blocked = w.walkOnly(n.x, n.z) && !w.walkOnly(o.x, o.z) || w.waterAt(n.x, n.z) > center + .55 || center > sampleY + (cartAirborne ? .55 : 1.3 + Math.abs(speed) * dt * 1.4);
+      if (blocked) {
+        v.v *= cartAirborne ? 0 : -.3;
+        n.x = o.x; n.z = o.z;
+        center = w.groundAt(n.x, n.z, sampleY, step);
+      }
+      const { height, rise } = vehicleGround(v, n.x, n.z, v.yaw, sampleY, step, center, groundRotation);
+      // The ground can push the cart up. A crest or lip cannot pull it down.
+      if (predictedY > height + (cartAirborne ? 0 : .35 * dt) && (cartAirborne || (!hit && !blocked))) {
+        cartAirborne = true;
+        cartVy -= CART_GRAVITY * dt;
+        o.set(n.x, predictedY, n.z);
+        const pitch = clamp(Math.atan2(cartVy * Math.sign(v.v), Math.max(1, Math.abs(v.v))), -.45, .45);
+        airRotation.setFromEuler(airAngles.set(-pitch, v.yaw, 0));
+        airRotation.slerp(groundRotation, 1 - clamp((o.y - height) / .65));
+        v.g.quaternion.slerp(airRotation, 1 - Math.exp(-dt * 9));
+      } else {
+        const grade = rise / (2 * v.len), limit = Math.abs(speed) * .8;
+        cartVy = hit || blocked ? 0 : clamp(cartAirborne ? speed * grade : (height - o.y) / dt, -limit, limit);
+        cartAirborne = false;
+        o.set(n.x, height, n.z);
+        v.g.quaternion.copy(groundRotation);
+        if (!inp.jump) v.v -= grade * 7 * dt;
+      }
+      for (const [j, wheel] of v.wheels.entries()) {
+        wheel.children[0].rotation.x += speed * dt / .43;
+        if (j < 2) wheel.rotation.y = -v.st * .45;
+      }
+    }
+  }
+  function rideOther(v, dt, t) {
+    const o = v.g.position, boat = v.type === 'boat'; let x = o.x, z = o.z;
+    const max = (boat ? 17 : 13) * (inp.run ? 1.35 : 1);
+    v.v += inp.y * 7 * dt * (inp.y * v.v < 0 ? 2.2 : 1);
+    v.v *= 1 - dt * (inp.y ? .12 : boat ? .5 : .9);
+    v.v = clamp(v.v, -max * .3, max);
+    const rate = clamp(Math.abs(v.v) / 5) * Math.sign(v.v) * (boat ? .9 : 1.6 - Math.abs(v.v) * .026);
+    v.st = lerp(v.st || 0, inp.x, Math.min(1, dt * 7));
+    v.yaw -= v.st * rate * dt;
     const n = { x: x + Math.sin(v.yaw) * v.v * dt, y: o.y + .1, z: z + Math.cos(v.yaw) * v.v * dt }; if (w.collide(n, v.r, 1.6)) v.v *= 1 - dt * 5;
     if (boat) { const ok = (a, b) => { const l = w.waterAt(a, b); return l > -90 && Math.abs(l - v.level) < 1 && w.heightAt(a, b) < l - .7; }; const s = Math.sin(v.yaw) * 2.4 * Math.sign(v.v || 1), k = Math.cos(v.yaw) * 2.4 * Math.sign(v.v || 1); if (ok(n.x, n.z) && ok(n.x + s, n.z + k)) { x = n.x; z = n.z; } else v.v *= -.35; float(v, x, z, t); }
-    else { const g = w.groundAt(n.x, n.z, o.y, 1.4), wl = w.waterAt(n.x, n.z); if (wl > g + .55 || g - o.y > 1.3 + Math.abs(v.v) * dt * 1.4) v.v *= -.3; else { x = n.x; z = n.z; } const y0 = o.y, rise = settle(v, x, z, v.yaw, o.y); v.fall = v.fall || 0; if (o.y < y0 - .25 - Math.abs(v.v) * dt) { v.fall += 16 * dt; o.y = Math.max(o.y, y0 - v.fall * dt); } else v.fall = 0; v.v -= rise / (2 * v.len) * 7 * dt; for (const [i, q] of v.wheels.entries()) { q.children[0].rotation.x += v.v * dt / .43; if (i < 2) q.rotation.y = -v.st * .45; } if (bike) { v.g.rotateZ(v.st * clamp(v.v / 12, -1, 1) * .32); p.ph += v.v * dt * 1.1; } }
-    p.pos.set(...v.seat).applyQuaternion(v.g.quaternion).add(o); p.yaw = v.yaw; p.speed = Math.abs(v.v); p.vel.set(Math.sin(v.yaw) * v.v, 0, Math.cos(v.yaw) * v.v); if (T - lastDrag > 1.4 && Math.abs(v.v) > 1.5) c.yaw = turn(c.yaw, v.yaw + (v.v < -1 ? Math.PI : 0), dt * 2.4);
+    else { const g = w.groundAt(n.x, n.z, o.y, 1.4), wl = w.waterAt(n.x, n.z); if (w.walkOnly(n.x, n.z) && !w.walkOnly(o.x, o.z) || wl > g + .55 || g - o.y > 1.3 + Math.abs(v.v) * dt * 1.4) v.v *= -.3; else { x = n.x; z = n.z; } const y0 = o.y, rise = settle(v, x, z, v.yaw, o.y); v.fall = v.fall || 0; if (o.y < y0 - .25 - Math.abs(v.v) * dt) { v.fall += 16 * dt; o.y = Math.max(o.y, y0 - v.fall * dt); } else v.fall = 0; v.v -= rise / (2 * v.len) * 7 * dt; v.g.rotateZ(v.st * clamp(v.v / 12, -1, 1) * .32); p.ph += v.v * dt * 1.1; }
+  }
+  function ride(dt, t) {
+    const v = p.ride, o = v.g.position;
+    if (v.type === 'car') driveCart(v, dt);
+    else rideOther(v, dt, t);
+    if (v.fast && dt > 0) for (const [i, plume] of v.exhaust.entries()) {
+      plume.visible = !cartAirborne && !inp.jump && inp.y > 0;
+      if (plume.visible) plume.scale.z = (v.open ? 2.4 : 1.2) * inp.y * (.9 + Math.sin(t * 61 + i) * .1);
+    }
+    p.pos.set(...v.seat).applyQuaternion(v.g.quaternion).add(o); p.yaw = v.yaw; p.speed = Math.abs(v.v); p.vel.set(Math.sin(v.yaw) * v.v, 0, Math.cos(v.yaw) * v.v); if (T - lastDrag > 1.4 && Math.abs(v.v) > 1.5) {
+      const follow = v.type === 'car' ? 1 - Math.exp(-dt * 10) : dt * 2.4;
+      c.yaw = turn(c.yaw, v.yaw + (v.type !== 'car' && v.v < -1 ? Math.PI : 0), follow);
+    }
   }
   const float = p.float = (v, x, z, t) => { v.g.position.set(x, v.level + Math.sin(t * 1.1 + x) * .06, z); v.g.rotation.set(Math.sin(t * .9 + z) * .02 - clamp(v.v || 0, 0, 17) * .006, v.yaw, Math.sin(t * .8 + x) * .03 + (v.st || 0) * clamp((v.v || 0) / 17, 0, 1) * .16, 'YXZ'); };
   p.update = (dt, t) => {

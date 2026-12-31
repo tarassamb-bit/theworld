@@ -242,11 +242,31 @@ for typ, hw, sm in (('road', 4.2, 34), ('street', 3.2, 16), ('trail', 1.5, 9)):
             a, b = np.flatnonzero(wet)[[0, -1]]; a = max(0, a - 2); b = min(len(ln) - 1, b + 2)
             top = max(y[a], y[b], rl[ir[(a + b) // 2]] + 2.2); y[a:b + 1] = top
             bridges.append([*ln[a].tolist(), *ln[b].tolist(), float(top), hw + .8])
+        original = y
         y = nd.gaussian_filter1d(y, sm, mode='nearest') if len(y) > 8 else y
+        # Tie each branch to the existing road elevation before grading its approach.
+        previous = nd.map_coordinates(roadd, [(ln[:, 1] - gz[0]) / CELL, (ln[:, 0] - gx[0]) / CELL], order=1)
+        along = np.arange(len(ln)) * CELL
+        for end in (0, -1):
+            if previous[end] < 2:
+                distance = abs(along - along[end])
+                approach = 140 if typ == 'road' else 90
+                # Follow the local grade at the junction, fading back to the
+                # route profile before the next hill instead of cutting through it.
+                run = min(8, len(y) - 1)
+                other = run if end == 0 else -1 - run
+                grade = np.clip((y[other] - y[end]) / (run * CELL), -.12, .12)
+                y = lerp(original[end] + grade * distance, y, smooth(0, approach, distance))
         y = np.maximum(y, 1.6)
-        q, i = dist_to(ln); yy = y[i]
-        edge = hw + 1; bl = 26 if typ == 'road' else 15 if typ == 'street' else 15
+        q, i = dist_to(ln)
+        # Interpolate along the tangent instead of stamping a staircase of 4 m samples.
+        tangent = np.gradient(ln, axis=0)
+        delta = ((X - ln[i, 0]) * tangent[i, 0] + (Z - ln[i, 1]) * tangent[i, 1]) / (tangent**2).sum(axis=1)[i]
+        yy = np.interp(i + delta, np.arange(len(y)), y)
+        edge = hw + 1; bl = 38 if typ == 'road' else 24 if typ == 'street' else 15
         a_ = (1 - smooth(edge + 2, edge + bl, q)) * smooth(9.5, 17.5, rd) * (1 - (ld < 6))
+        # A later road or trail must not cut a new bank across an earlier carriageway.
+        a_ *= smooth(1, 10, roadd)
         H = lerp(H, yy, np.where(q < edge + bl, a_, 0)); roadd = np.minimum(roadd, q - hw)
         lines.append(dict(t=typ, w=hw, p=np.round(ln[::2] if (len(ln) % 2) else np.r_[ln[::2], ln[-1:]], 1).ravel().tolist()))
 for br in bridges:   # settle bridge height on the finished land
@@ -256,11 +276,102 @@ for br in bridges:   # settle bridge height on the finished land
 PADS = [(572,512,24,None),(402,745,30,None),(905,500,20,None),(1090,215,13,None),(726,556,34,None),(668,366,17,3.2),(464,286,9,None),(642,284,9,None),(600,560,12,None),(236,612,16,None),(236,513,7,None),(806,494,9,None),(168,680,16,None)]
 for px, py, r, h in PADS:
     q = np.hypot(X - w(px, py)[0], Z - w(px, py)[1]); lv = h or float(sample(*w(px, py))[0])
-    H = lerp(H, lv, (1 - smooth(r, r * 2 + 6, q)))
+    # A short radial blend creates a steep step where a road meets a level site.
+    # Ease the road profile over the approach, keeping the site itself flat.
+    for line in lines:
+        if line['t'] == 'trail': continue
+        path = np.array(line['p']).reshape(-1, 2)
+        radius = np.linalg.norm(path - w(px, py), axis=1)
+        if radius.min() > r + 8: continue
+        center = radius.argmin()
+        for side in (path[center:], path[:center + 1][::-1]):
+            if len(side) < 10: continue
+            run = np.linalg.norm(side - w(px, py), axis=1) - r
+            end = min(np.searchsorted(run, 110), len(side) - 1)
+            if run[end] < 60: continue
+            rise = sample(*side[end])[0] - lv
+            if abs(rise) < 3: continue
+            # Project to the approach so the two edges have the same height.
+            section = side[:end + 1]
+            close = (q < r + run[end]) & (q > r) & (d > 3) & (rd > 24)
+            points = np.c_[X[close], Z[close]]
+            dist, idx = cKDTree(section).query(points)
+            axis = np.gradient(section, axis=0)
+            axis /= np.linalg.norm(axis, axis=1)[:, None]
+            station = run[idx] + ((points - section[idx]) * axis[idx]).sum(axis=1)
+            t = np.clip(station / run[end], 0, 1)
+            weight = (1 - smooth(line['w'] + 2, 22, dist)) * (1 - smooth(.65, 1, t))
+            H[close] = lerp(H[close], lv + t * rise, weight)
+    H = lerp(H, lv, 1 - smooth(r, r + 5 + (r + 1) * smooth(2, 15, roadd), q))
 md_, _ = dist_to(curve([(562, 684), (566, 712), (569, 728), (572, 748)], 4))      # the river mouth stays open to the sea
 mouth = (md_ < 60) & (MY > 684); H = np.where(mouth, np.minimum(H, -2.2 + (1 - smooth(684, 710, MY)) * 5 + smooth(16, 34, md_) * 3.2 + np.maximum(0, md_ - 34) * .12), H)
 wetb = (rd < 13) | (mouth & (md_ < 40))
 H = np.where(d <= 0, np.minimum(H, -.05), np.where(wetb, H, np.maximum(H, .08)))
+
+# ---------------------------------------------------------------- hill villages: no banks between the houses
+# Level junctions and road cuts left drops of several metres beside houses.
+# Ease the land around the fixed streets until every slope is gentle enough to build on.
+@njit(cache=False)
+def ease(h, lim, free, n):
+    nz, nx = h.shape
+    for _ in range(n):
+        g = h.copy(); worst = 0.
+        for j in range(1, nz - 1):
+            for i in range(1, nx - 1):
+                for dj, di, L in ((0, 1, 1.), (1, 0, 1.), (1, 1, 1.4142), (1, -1, 1.4142)):
+                    a, b = free[j, i], free[j + dj, i + di]
+                    if not (a or b): continue
+                    dh = h[j, i] - h[j + dj, i + di]; e = abs(dh) - min(lim[j, i], lim[j + dj, i + di]) * L * CELL
+                    if e <= 0: continue
+                    worst = max(worst, e); e *= .12 if dh > 0 else -.12
+                    if a: g[j, i] -= e
+                    if b: g[j + dj, i + di] += e
+        h[:] = g
+        if worst < .02: break
+# Level sites left hard steps where a road or trail runs onto them. Average the height along the way there,
+# using only ground that carries the way, so that the hillside does not leak in.
+def bend(h):
+    c = np.zeros_like(h)
+    for ax in (0, 1): c = np.maximum(c, abs(h - (np.roll(h, 1, ax) + np.roll(h, -1, ax)) / 2))
+    return c
+for _ in range(12):
+    way = (roadd < 5) & (rd > 34) & (d > 8); rough = (bend(H) > .16) & (roadd < 2) & way
+    if not rough.any(): break
+    spot = 1 - smooth(8, 26, nd.distance_transform_edt(~rough) * CELL)
+    avg = nd.gaussian_filter(np.where(way, H, 0), 2.) / np.maximum(nd.gaussian_filter(way.astype(float), 2.), 1e-6)
+    H = lerp(H, avg, spot * way)
+    # carry the change into the verge
+    ring_ = (roadd >= 5) & (roadd < 18) & (rd > 34) & (d > 8); idx_ = nd.distance_transform_edt(~way, return_distances=False, return_indices=True)
+    H = np.where(ring_, lerp(H, H[idx_[0], idx_[1]], (1 - smooth(5, 18, roadd)) * spot * .35), H)
+# A level shelf beside the village streets, wide enough that no triangle under the pavement reaches into the bank.
+from scipy.spatial import cKDTree
+near_v = nd.distance_transform_edt(~((kind == 1) & land)) * CELL < 70
+pts, tan, hgt, wid = [], [], [], []
+for line in lines:
+    if line['t'] == 'trail': continue
+    p = np.array(line['p']).reshape(-1, 2); L = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
+    t = np.arange(0, L[-1], 1.); c = np.c_[np.interp(t, L, p[:, 0]), np.interp(t, L, p[:, 1])]
+    pts.append(c); tan.append(np.gradient(c, axis=0)); wid.append(np.full(len(c), line['w'])); hgt.append(nd.gaussian_filter1d(sample(c[:, 0], c[:, 1]), 7, mode='nearest'))
+pts, tan, hgt, wid = map(np.concatenate, (pts, tan, hgt, wid)); tree = cKDTree(pts)
+zone = near_v & (roadd < 26) & (rd > 40) & (d > 8); at_ = np.c_[X[zone], Z[zone]]
+# Average the closest stations, so that the height stays smooth where streets meet.
+q, i = tree.query(at_, k=24); g_ = np.exp(-((q - q[:, :1]) / 2.5) ** 2); level = (hgt[i] * g_).sum(1) / g_.sum(1); off = q[:, 0] - wid[i[:, 0]]
+H[zone] = lerp(level, H[zone], smooth(8.5, 24, off))
+for side, slope, reach, wild in ((MX > 820, .29, 220, .5), (MX < 235, .25, 70, 3)):      # the west one ends at the mountain
+    out = nd.distance_transform_edt(~((kind == 1) & land & side)) * CELL
+    # Slopes vary a little so the hillside is not a flat ramp, and grow back to the wild land and the sea cliffs.
+    lim = slope + .04 * np.clip(fbm(1 / 110, 2, 310), -1, 1) + np.maximum((wild - slope) * smooth(0, reach, out), 3 * (1 - smooth(25, 60, d)))
+    free = (out < reach) & (d > 25) & (roadd > 8.5) & (rd > 40)
+    jj, ii = np.nonzero(out < reach + 10); box = np.s_[max(jj.min() - 1, 0):jj.max() + 2, ii.min() - 1:ii.max() + 2]
+    part = H[box].copy(); ease(part, lim[box], free[box], 6000); H[box] = part
+
+# Paved squares lie on one gentle plane that reaches past the paving; keep in step with plan() in places.js.
+for px, py, r in ((891, 497, 9), (178, 670, 8), (665.8, 364, 9), (402, 741.6, 8), (402, 746.4, 16), (236.4, 613, 10), (572, 512, 21),
+                  (599.86, 559.78, 15), (611.49, 490.85, 15), (905, 500, 15), (168, 680, 15)):      # the last four are roundabouts
+    cx_, cz_ = w(px, py); q = np.hypot(X - cx_, Z - cz_); inn = q < r + 6
+    A = np.c_[X[inn] - cx_, Z[inn] - cz_, np.ones(inn.sum())]; f = np.linalg.lstsq(A, H[inn], rcond=None)[0]
+    f[:2] *= min(1, .06 / max(np.hypot(*f[:2]), 1e-6)); plane = f[0] * (X - cx_) + f[1] * (Z - cz_) + f[2]
+    H = lerp(H, plane, (1 - smooth(r + 6, r + 30, q)) * smooth(2, 10, d) * smooth(14, 26, rd))
 
 # ---------------------------------------------------------------- write
 q = np.clip(np.round((H + 60) / .02), 0, 65535).astype(np.uint16)

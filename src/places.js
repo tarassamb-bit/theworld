@@ -2,15 +2,37 @@
 import * as THREE from 'three';
 import * as w from './world.js';
 import { Kit, mesh, box, cyl, cone, ball, orb, dome, ring, lathe, slab, vault, prism, TEX } from './kit.js';
+import { makeRoundabouts } from './roundabouts.js';
+import { makeCenter } from './center.js';
+import { makeVillage } from './village.js';
 const { map, heightAt: Y, D } = w, PI = Math.PI;
-export const SQUARE = map(572, 512);
-export function plan() { w.plazas.push([...SQUARE, 21], [...map(891, 497), 9], [...map(178, 670), 8], [...map(402, 741.6), 8], [...map(402, 746.4), 16], [...map(664, 364), 9], [...map(236.4, 613), 10]); }
+export const CART_START = [0, 5, .6];
+export const SQUARE = map(572, 512), SQUARE_R = 40;
+// The old streets stay as they are. New lanes, measured from the fountain: one that
+// rings the big square behind the shops, one to the south, and one past the far gardens.
+function planTown() {
+  const [x, z] = SQUARE, ring = [];
+  const lane = (w0, points) => {
+    const p = [x + points[0][0], z + points[0][1]];
+    for (let i = 1; i < points.length; i++) {
+      const [a, b] = points[i - 1], [c, d] = points[i], n = Math.ceil(Math.hypot(c - a, d - b) / 5);
+      for (let j = 1; j <= n; j++) p.push(x + w.lerp(a, c, j / n), z + w.lerp(b, d, j / n));
+    }
+    D.lines.push({ t: 'street', w: w0, p });
+  };
+  for (let i = 0; i <= 60; i++) { const a = .95 - i / 60 * 5.45; ring.push([Math.sin(a) * 74, Math.cos(a) * 74]); }
+  lane(2.8, [[79, 41], ...ring, [86, -11]]);
+  lane(2.8, [[0, 0], [-16, 36], [-24, 70], [-26, 104]]);
+  lane(2.6, [[-132, -10], [-134, 20], [-120, 52], [-94, 80], [-62, 98], [-26, 104], [12, 104], [44, 98], [72, 90]]);
+}
+
+export function plan() { planTown(); w.plazas.push([...SQUARE, SQUARE_R], [...map(891, 497), 9], [...map(178, 670), 8], [...map(402, 741.6), 8], [...map(402, 746.4), 16], [...map(665.8, 364), 9], [...map(236.4, 613), 10]); w.rounds.push([-.5, 182], [42, -70], [...map(905, 500)], [...map(168, 680)]); }
 
 const GLASS = '#8fd0e2', WOOD = ['#a57b50', '#8d6741', '#b48d5f'], WALLS = ['#f1e8d8', '#ecd9b9', '#f4eee3', '#e6c79c', '#e2d3bb', '#eadfce'], ROOFS = ['#a85f47', '#4f736c', '#b08a50', '#5b7488', '#93564f', '#717f5c'], TILE = ['#b0745a', '#a5674d', '#b98468', '#9a6350', '#a97a5f'], GREEN = '#6c8f45', STONE = '#b8ad9c', DARK = '#33323a', METAL = '#cfd6db', FLOW = ['#d9587f', '#e8b83e', '#f4f1e8', '#9474cf', '#dd6a44'];
 for (const [t, l] of [[1, [...WALLS, '#fffaf2', '#fffdf8', '#f6e8d6', '#f5efe4', '#fffaf0', '#f7e3cf', '#e6eef4']], [2, [...WOOD, '#8a6242', '#7d5a3f', '#7a5638']], [4, [STONE, '#e4dccf', '#f0e6d4', '#eadfcb', '#d8ccb8', '#f3eadb']], [5, ['#a08f86', '#8f8790', '#a59ca0', '#8f8492', '#a3979f', '#c39d80', '#b58f74', '#cfae8f', '#a98a76', '#9a909c']], [6, [GLASS]]]) for (const c of l) TEX.set(c, t);
 
 export function buildPlaces(U, scene) {
-  const group = new THREE.Group(), R = w.rng(77), spin = [], homes = [], spots = {}, start = { cars: [], bikes: [], boats: [] }, lampsAt = []; scene.add(group);
+  let R = w.rng(77); const group = new THREE.Group(), spin = [], homes = [], spots = {}, start = { cars: [], bikes: [], boats: [] }, lampsAt = []; scene.add(group); for (const [x, z] of w.rounds) w.reserve(x, z, 13);
   const pick = a => a[R() * a.length | 0], out = k => { const m = mesh(k, U); group.add(m); return m; };
   const at = (x, z, ry, lx, lz) => [x + lx * Math.cos(ry) + lz * Math.sin(ry), z - lx * Math.sin(ry) + lz * Math.cos(ry)];
   const solid = (x, z, ry, lx, lz, hx, hz, y0, y1) => { const [a, b] = at(x, z, ry, lx, lz); w.addBox(a, b, hx, hz, ry, y0, y1); };
@@ -60,9 +82,77 @@ export function buildPlaces(U, scene) {
     shed: (k, wall, c, sh) => { k.box(STONE, 0, -2, 0, 5.2, 2.2, 4.2); k.box(WOOD[1], 0, .2, 0, 5, 2.3, 4); roof(k, 0, 2.5, 0, 5, 4, 1.35, { c, wall: WOOD[1] }); k.box(sh, -.9, .2, 2.02, 1.3, 2, .1, { t: 2 }); win(k, 1.3, 1.5, 2, 0, 1, .9); for (let i = 0; i < 18; i++) k.add(cyl(6), WOOD[i % 3], 2.75, .3 + (i / 6 | 0) * .24, -1.4 + (i % 6) * .25, .12, .5, .12, { r: [0, 0, PI / 2] }); k.cyl(WOOD[0], -2.1, .1, 2.6, .35, .85, { n: 10 }); return [[0, 0, 2.6, 2]]; },
     glass: k => { k.box(STONE, 0, -2, 0, 5.4, 2.6, 9.4); k.box(GLASS, 0, .6, 0, 5, 1.7, 9, { g: .5 }); roof(k, 0, 2.3, 0, 9, 5, 1.5, { c: GLASS, t: 6, wall: GLASS, wt: 6, ry: PI / 2, ov: .06 }); for (let i = 0; i <= 6; i++) for (const s of [-1, 1]) { k.box('#e9ece8', s * 2.52, .6, -4.5 + i * 1.5, .08, 1.75, .08); k.add(box(), '#e9ece8', s * 1.27, 3.16, -4.5 + i * 1.5, 2.98, .09, .08, { r: [0, 0, -s * .54] }); } k.box('#e9ece8', 0, .1, 4.56, 1.3, 2.2, .08); return [[0, 0, 2.7, 4.7]]; },
     hall: (k, wall, c, sh) => { k.box(STONE, 0, -3, 0, 12.6, 3.5, 8.6); k.box(wall, 0, .5, 0, 12, 5.8, 8); k.box(STONE, 0, 3.35, 0, 12.15, .22, 8.15); roof(k, 0, 6.3, 0, 12, 8, 2.2, { c, wall, ov: .6 }); for (const x of [-4.4, -2.3, 2.3, 4.4]) { win(k, x, 2, 4, 0, 1.1, 1.8); win(k, x, 4.9, 4, 0, 1.1, 1.5, { s: sh }); win(k, x, 2, -4, PI, 1.1, 1.6); } k.box(STONE, 0, -3, 3.6, 3.7, 14.2, 3.4); k.box(STONE, 0, 11.2, 3.6, 4.1, .3, 3.8); for (const [a, b] of [[-1.5, -1.3], [1.5, -1.3], [-1.5, 1.3], [1.5, 1.3]]) k.box(STONE, a, 11.5, 3.6 + b, .5, 2.2, .5); k.add(lathe([[.65, 0], [.52, .3], [.4, .8], [.12, 1], [0, 1]], 14), '#b98d3e', 0, 11.9, 3.6); k.add(cone(4), c, 0, 14.75, 3.6, 3.1, 2.3, 3.1, { r: [0, PI / 4, 0], t: 3 }); k.add(cyl(24), '#f4f1e8', 0, 9.2, 5.34, 1.1, .1, 1.1, { r: [PI / 2, 0, 0], g: .6, t: 0 }); k.add(ring(.07, 24), DARK, 0, 9.2, 5.4, 1.1, 1.1, 1.1); k.box(DARK, 0, 9.2, 5.4, .08, .8, .04); k.add(box(), DARK, .3, 9.2, 5.4, .6, .08, .04); porch(k, 0, .5, 5.3, 0, sh); for (let i = 0; i < 3; i++) k.box(STONE, 0, -.6, 6.6 + i * .45, 3.6 + i * .7, 1 - i * .28, .9); return [[0, 0, 6, 4], [0, 3.6, 1.85, 1.7]]; } };
-  const build = (k, x, z, ry, fn, r, ...a) => { const h = level(x, z, r * .55) + .1; k.push(x, h, z, ry); const b = fn(k, a[0] || pick(WALLS), a[1] || pick(TILE), a[2] || pick(ROOFS), a[3]); k.pop(); for (const [p, q, hx, hz] of b) solid(x, z, ry, p, q, hx, hz, h - 3, h + 6); w.reserve(x, z, r); return h; };
+  const cottage = (k, wall, c, trim, variant) => {
+    const half = [3.45, 3.95, 3.7][variant], eave = [2.95, 3.1, 3.35][variant];
+    k.box(STONE, 0, -3, 0, half*2+.18, 3.38, 6.6);
+    k.box(wall, 0, .38, 0, half*2, eave-.38, 6.4);
+    roof(k, 0, eave, 0, half*2, 6.4, 2.15, { c, wall, ov: .6 });
+    porch(k, 0, .2, 3.2, 0, trim, { roof: c });
+    chimney(k, half-1, eave, -1.4, 2.6);
+    for (const side of [-1,1]) {
+      win(k, side*2.15, 1.65, 3.2, 0, 1.1, 1.25, { s: trim });
+      win(k, side*1.7, 1.65, -3.2, PI);
+      win(k, side*half, 1.65, 0, side*PI/2, 1.2, 1.3, { s: trim });
+      win(k, side*half, eave+.65, 0, side*PI/2, .65, .7);
+      pot(k, side*2.2, .05, 3.75, 1.15);
+    }
+    return [[0,0,half,3.3]];
+  };
+  const shopfront = (k, wall, c, trim, name) => {
+    k.box(STONE,0,-3,0,8.6,3.25,6.6);
+    k.box(wall,0,.25,0,8.4,3.45,6.4);
+    roof(k,0,3.7,0,8.4,6.4,1.95,{c,wall});
+    glassWall(k,1,.48,3.24,0,5.5,1.9,4);
+    porch(k,-2.9,.18,3.2,0,trim);
+    for (const side of [-1,1]) {
+      win(k,side*4.2,1.7,0,side*PI/2,1.45,1.5,{s:trim});
+      win(k,side*2,1.7,-3.2,PI);
+    }
+    for (let i=0;i<12;i++) {
+      const col = i%2 ? '#fff1d2' : trim, x = -1.75+i*.5;
+      k.add(box(),col,x,2.77,4.14,.5,.08,1.95,{r:[.28,0,0]});
+      k.box(col,x,2.30,5.06,.5,.23,.08);
+    }
+    // Local lettering follows the same transform as the shop facade.
+    const canvas = document.createElement('canvas');
+    canvas.width=512; canvas.height=80;
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle=trim; ctx.fillRect(0,0,512,80);
+    ctx.strokeStyle='#ffedc8'; ctx.lineWidth=3; ctx.strokeRect(5,5,502,70);
+    ctx.fillStyle='#fff7dd'; ctx.font='bold 54px Georgia'; ctx.textAlign='center';
+    ctx.fillText(name,256,58,476);
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace=THREE.SRGBColorSpace;
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.8,.75),new THREE.MeshBasicMaterial({map}));
+    sign.position.set(1,2.95,5.1).applyMatrix4(k.m);
+    sign.quaternion.setFromRotationMatrix(k.m);
+    group.add(sign);
+    for (const x of [-.65,1,2.65]) {
+      k.box(WOOD[1],x,-.15,4.25,1.5,.88,.86);
+      if (name==='FLOWERS') pot(k,x,.73,4.25,1.45);
+      else for (let i=0;i<6;i++) {
+        const a=x+(i%3-1)*.43, z=4.05+.4*(i%2);
+        if (name==='BOOKS') k.box(['#ad5535','#42605c','#c59145'][i%3],a,.73,z,.34,.12+.04*i,.35);
+        else if (name==='BAKERY') k.add(ball(1),'#d89747',a,.86,z,.18,.14,.27);
+        else if (name==='CAFÉ' || name==='TEA ROOM') k.cyl('#fff6de',a,.73,z,.12,.19);
+        else k.add(ball(1),['#c64c35','#e9aa33','#83a04c'][i%3],a,.88,z,.17,.17,.17);
+      }
+    }
+    return [[0,0,4.3,3.3],[1,4.25,2.4,.44]];
+  };
+  const build = (k, x, z, ry, fn, r, ...a) => {
+    w.gradeSite(x, z, r);
+    // Roadside vertices stay fixed. Allow for the uphill side of the footprint.
+    const h = level(x, z, r * .78) + .12;
+    k.push(x, h, z, ry);
+    const b = fn(k, a[0] || pick(WALLS), a[1] || pick(TILE), a[2] || pick(ROOFS), a[3]);
+    k.pop();
+    for (const [p, q, hx, hz] of b) solid(x, z, ry, p, q, hx, hz, h - 3, h + 6);
+    w.reserve(x, z, r);
+    return h;
+  };
   // dry stone wall between two spots, following the ground
-  const dry = (k, a, b, h = .85) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(l / 2.2)), ry = Math.atan2(-(b[1] - a[1]), b[0] - a[0]); for (let i = 0; i < n; i++) { const t = (i + .5) / n, x = w.lerp(a[0], b[0], t), z = w.lerp(a[1], b[1], t); if (w.roadAt(x, z) || w.paveAt(x, z)) continue; const y = Y(x, z), dy = Y(w.lerp(a[0], b[0], (i + 1) / n), w.lerp(a[1], b[1], (i + 1) / n)) - Y(w.lerp(a[0], b[0], i / n), w.lerp(a[1], b[1], i / n)); k.box(STONE, x, y - .5, z, l / n + .06, h + .5 + R() * .1, .46, { r: [0, ry, Math.atan2(dy, l / n)] }); w.addBox(x, z, l / n / 2, .24, ry, y - 1, y + h); } };
+  const dry = (k, a, b, h = .85) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(l / 2.2)), ry = Math.atan2(-(b[1] - a[1]), b[0] - a[0]); for (let i = 0; i < n; i++) { const t = (i + .5) / n, x = w.lerp(a[0], b[0], t), z = w.lerp(a[1], b[1], t); if (!w.clearOfRoads(x, z, l / n / 2 + .3)) continue; const y = Y(x, z), dy = Y(w.lerp(a[0], b[0], (i + 1) / n), w.lerp(a[1], b[1], (i + 1) / n)) - Y(w.lerp(a[0], b[0], i / n), w.lerp(a[1], b[1], i / n)); k.box(STONE, x, y - .5, z, l / n + .06, h + .5 + R() * .1, .46, { r: [0, ry, Math.atan2(dy, l / n)] }); w.addBox(x, z, l / n / 2, .24, ry, y - 1, y + h); } };
   const house = (k, x, z, ry, kind) => {
     const v = kind === undefined ? R() * 4 | 0 : kind % 4, h = build(k, x, z, ry, HOUSES[v], 8.5); deck(x, z, ry, 0, 4.6, 1.2, 1.4, h + .2);
     for (let i = 0; i < 6; i++) { const [a, c] = at(x, z, ry, Math.sin(i) * .25, 5.6 + i * 1.05); if (w.roadAt(a, c) > 90) break; k.add(slab(1.2, .85, .3, .16, .04), STONE, a, Y(a, c) - .07, c, 1, 1, 1, { r: [0, ry + i, 0] }); }
@@ -74,43 +164,191 @@ export function buildPlaces(U, scene) {
     const [ax, az] = at(x, z, ry, 0, 6.3); homes.push({ x: ax, z: az, ry }); return h;
   };
   // walk along the streets and put houses, shops and barns beside them, facing the street
-  const used = [], village = (k, cx, cz, rad, n, more, ok, types = ['street', 'road']) => {
-    const c = []; for (const l of D.lines) if (types.includes(l.t)) for (let i = 4; i < l.p.length - 6; i += 2) { const x = l.p[i], z = l.p[i + 1]; if (Math.hypot(x - cx, z - cz) > rad) continue; const dx = l.p[i + 2] - x, dz = l.p[i + 3] - z, q = Math.hypot(dx, dz); for (const s of [1, -1]) { const a = x - dz / q * s * (l.w + 11), b = z + dx / q * s * (l.w + 11); c.push([a, b, Math.atan2(x - a, z - b), Math.hypot(a - cx, b - cz)]); } }
+  const life = makeVillage({ at, solid, spot, bench, lamp, pot, solar, roof, pick: a => pick(a), start, homes, C: { WOOD, STONE, DARK, ROOFS, TILE, FLOW } });
+  // Its own random numbers, so that nothing else on the island moves.
+  const furnish = (f, seed) => { const old = R; R = w.rng(seed); const k = new Kit(); f(k); out(k); R = old; };
+  const used = [], village = (k, cx, cz, rad, n, more, ok, types = ['street', 'road'], resort = false) => {
+    const c = [];
+    for (const l of D.lines) if (types.includes(l.t)) {
+      for (let i = 4; i < l.p.length - 6; i += 2) {
+        const dx = l.p[i+2]-l.p[i], dz = l.p[i+3]-l.p[i+1], q = Math.hypot(dx,dz);
+        if (!q) continue;
+        // Sample between road vertices so short cottage plots can share a block.
+        const steps = resort ? Math.ceil(q/2) : 1;
+        for (let t = 0; t < steps; t++) {
+          const x = l.p[i]+dx*t/steps, z = l.p[i+1]+dz*t/steps;
+          if (Math.hypot(x-cx,z-cz) > rad) continue;
+          for (const side of [1,-1]) {
+            const offset = side*(l.w + (resort ? 9 : 11))/q;
+            const a = x-dz*offset, b = z+dx*offset;
+            const distance = resort ? Math.hypot(a-SQUARE[0],b-SQUARE[1]) : Math.hypot(a-cx,b-cz);
+            c.push([a,b,Math.atan2(x-a,z-b),distance]);
+          }
+        }
+      }
+    }
     c.sort((a, b) => a[3] - b[3]); let made = 0, ex = 0, tot = 0;
-    for (const [x, z, ry] of c) { if (made >= n && ex >= more.length) break; if (used.some(o => Math.hypot(o[0] - x, o[1] - z) < 19.5) || !w.isFree(x, z, 8) || w.riverDist(x, z) < 32 || (ok && !ok(x, z))) continue; let bad = 0, lo = 1e9, hi = -1e9; for (let i = 0; i < 12; i++) for (const r of [4, 7]) { const a = x + Math.cos(i * .524) * r, b = z + Math.sin(i * .524) * r; bad += w.roadAt(a, b) + w.paveAt(a, b); const h = Y(a, b); lo = Math.min(lo, h); hi = Math.max(hi, h); } if (bad || hi - lo > 3.6 || lo < 2.5) continue; used.push([x, z]); tot++; if ((tot % 5 < 3 || ex >= more.length) && made < n) house(k, x, z, ry, made++); else { const m = more[ex++]; if (!m) continue; build(k, x, z, ry, OTHER[m], m === 'shed' ? 6 : 8.5); if (m === 'shop') spot('shop', ...at(x, z, ry, 1, 6.4), ry); w.wishes.push([pick(['oak', 'ash', 'oak2', 'umbrella']), ...at(x, z, ry, pick([-8, 8]), -8), .7 + R() * .3], ['bush', ...at(x, z, ry, 6.5, 4), .7]); if (m !== 'shop') for (let i = 0; i < 5; i++) { const [a, b] = at(x, z, ry, 6.6 + R() * 1.6, -4 + i * 1.3), y = Y(a, b); if (!w.roadAt(a, b)) k.box(WOOD[i % 3], a, y - .1, b, 1, .8, 1, { r: [0, ry + R(), 0] }); } } }
+    for (const [x, z, ry] of c) { if (made >= n && ex >= more.length) break; if (used.some(o => Math.hypot(o[0] - x, o[1] - z) < (resort ? 11.6 : 19.5)) || !w.isFree(x, z, resort ? 5.65 : 8) || w.riverDist(x, z) < 32 || (ok && !ok(x, z))) continue; let bad = 0, lo = 1e9, hi = -1e9; for (let i = 0; i < 12; i++) for (const r of (resort ? [4,5.4] : [4,7])) { const a = x + Math.cos(i * .524) * r, b = z + Math.sin(i * .524) * r; bad += w.roadAt(a, b) + w.paveAt(a, b); const h = Y(a, b); lo = Math.min(lo, h); hi = Math.max(hi, h); } if (bad || hi - lo > 3.6 || lo < 2.5) continue;
+      used.push([x, z]); tot++;
+      if (resort) {
+        if (w.matAt(x,z) === w.FARM) w.clearPlot(x,z);
+        const wall = ['#eee4d0','#dbc9ab','#f2ebdf','#d4c6b6'][tot % 4];
+        const trim = ['#365b52','#72463d','#375066'][tot % 3];
+        build(k,x,z,ry,cottage,5.8,wall,TILE[tot % TILE.length],trim,made % 3);
+        const [hx,hz] = at(x,z,ry,0,5.2);
+        homes.push({x:hx,z:hz,ry});
+        made++;
+        w.pave([...at(x,z,ry,0,3.2), ...at(x,z,ry,0,8.8)], 1.1);
+        for (const side of [-1,1]) {
+          if (side===1 || tot%3===0) w.wishes.push([pick(['oak2','ash','umbrella']), ...at(x,z,ry,side*3.4,-5.2), .73 + .09*(tot%4)]);
+          dry(k, at(x,z,ry,side*4.85,5.2), at(x,z,ry,side*4.85,-3), .55);
+        }
+        continue;
+      }
+      if ((tot % 5 < 3 || ex >= more.length) && made < n) house(k, x, z, ry, made++); else { const m = more[ex++]; if (!m) continue; build(k, x, z, ry, OTHER[m], m === 'shed' ? 6 : 8.5); if (m === 'shop') spot('shop', ...at(x, z, ry, 1, 6.4), ry); w.wishes.push([pick(['oak', 'ash', 'oak2', 'umbrella']), ...at(x, z, ry, pick([-8, 8]), -8), .7 + R() * .3], ['bush', ...at(x, z, ry, 6.5, 4), .7]); if (m !== 'shop') for (let i = 0; i < 5; i++) { const [a, b] = at(x, z, ry, 6.6 + R() * 1.6, -4 + i * 1.3), y = Y(a, b); if (!w.roadAt(a, b)) k.box(WOOD[i % 3], a, y - .1, b, 1, .8, 1, { r: [0, ry + R(), 0] }); } } }
+    if (n) furnish(q => life.furnish(q, n > 9 ? 'main' : cx > 0 ? 'east' : 'west', cx, cz, Math.min(rad, 260)), 901);
     for (const l of D.lines) if (types.includes(l.t)) for (let i = 6; i < l.p.length - 2; i += 6) { const x = l.p[i], z = l.p[i + 1]; if (Math.hypot(x - cx, z - cz) > rad + 40) continue; const dx = l.p[i + 2] - x, dz = l.p[i + 3] - z, q = Math.hypot(dx, dz), s = i % 12 < 6 ? 1 : -1, a = x - dz / q * s * (l.w + 1.6), b = z + dx / q * s * (l.w + 1.6); if (w.isFree(a, b, 1) && w.roadAt(a, b) < 60 && w.paveAt(a, b) < 40 && w.riverDist(a, b) > 16) lamp(k, a, b); }
+    if (n) furnish(q => life.doorPaths(q, cx, cz, Math.min(rad, 260)), 902);
+    if (resort) {
+      // Sheltered walks between the neighbourhoods. Keep junctions and driveways open.
+      for (const l of D.lines) {
+        if (!types.includes(l.t)) continue;
+        for (let i = 2; i < l.p.length; i += 2) {
+          const x = l.p[i], z = l.p[i+1], d = Math.hypot(x-SQUARE[0],z-SQUARE[1]);
+          if (d < SQUARE_R + 12 || d > 165) continue;
+          const yaw = Math.atan2(x-l.p[i-2], z-l.p[i-1]);
+          for (const side of [-1,1]) {
+            const [a,b] = at(x,z,yaw,side*(l.w+4.5),0);
+            if (!w.isFree(a,b,3.8) || !w.clearOfRoads(a,b,2.4) || w.paveAt(a,b)) continue;
+            w.wishes.push([i%6 ? 'oak2' : 'ash', a,b,.76 + .05*(i%7)]);
+            w.reserve(a,b,3.8);
+          }
+        }
+      }
+    }
     return made;
   };
 
   // ---------------------------------------------------------- fields around the villages: stone walls, hedges, orchards, hay
-  const country = () => { const k = new Kit(), A = 118, B = 86, c = Math.cos(.36), s = Math.sin(.36), P = (u, v) => [u * c - v * s, u * s + v * c], can = (x, z, r) => { const m = w.matAt(x, z); return (m === w.VILLAGE || m === w.FARM) && Y(x, z) > 2 && w.roadAt(x, z) + w.paveAt(x, z) === 0 && w.isFree(x, z, r) && w.riverDist(x, z) > 24 && !w.inLake(x, z) && 1 - w.normalAt(x, z, nv, 4).y < .12; }, nv = new THREE.Vector3(); const jit = (i, j) => [i * A + (w.noise(i * 3.7 + 90, j * 5.1 + 90) - .5) * 60, j * B + (w.noise(i * 4.3 + 50, j * 2.9 + 70) - .5) * 44];
-    for (let i = -30; i <= 30; i++) for (let j = -30; j <= 30; j++) { const a = P(...jit(i, j)); if (Math.abs(a[0]) > 3000 || Math.abs(a[1]) > 2050) continue;
-      for (const [q, e] of [[P(...jit(i + 1, j)), 0], [P(...jit(i, j + 1)), 1]]) { const t = R(), l = Math.hypot(q[0] - a[0], q[1] - a[1]), ry = Math.atan2(-(q[1] - a[1]), q[0] - a[0]), gap = R(); if (t > .72) continue; const st = t < .34 ? 2.2 : 1.9, n = Math.ceil(l / st); for (let m = 0; m < n; m++) { const f = (m + .5) / n; if (Math.abs(f - gap) < .035) continue; const x = w.lerp(a[0], q[0], f) + Math.sin(f * 9 + i) * 1.6, z = w.lerp(a[1], q[1], f) + Math.cos(f * 8 + j) * 1.6; if (!can(x, z, 2)) continue; if (w.matAt(x, z) === w.FARM && t >= .34 && t < .5) continue; if (t < .34) w.stones.push([x, z, ry + Math.cos(f * 9 + i) * -.05]); else { w.wishes.push([R() < .8 ? 'bush' : 'bush2', x + R() - .5, z + R() - .5, .75 + R() * .5]); if (R() < .10) w.wishes.push([pick(['oak', 'ash', 'oak2', 'birch']), x, z, .6 + R() * .45]); } } }
-      const [x, z] = P(...jit(i + .5, j + .5)), t = R(); if (!can(x, z, 14) || Math.hypot(x - SQUARE[0], z - SQUARE[1]) < 60) continue;
-      if (t < .30) w.groves.push({ x, z, a: 36, b: 24, r: -.36, k: pick(['olive', 'olive', 'oak2']) }); else if (t < .52) { for (let m = 0; m < 7; m++) { const p = x + (R() - .5) * 70, o = z + (R() - .5) * 46; if (!can(p, o, 3)) continue; const y = Y(p, o); k.add(cyl(18), '#c9a75a', p, y + .68, o, .75, 1.3, .75, { r: [0, R() * 3, PI / 2] }); w.addPole(p, o, .8, y, y + 1.4); w.reserve(p, o, 1.2, 0); } } else if (t < .60) { const b = Y(x, z); build(k, x, z, R() * 6, OTHER[pick(['shed', 'barn', 'shed'])], 9); } } out(k); };
+  const country = () => {
+    const k = new Kit(), nv = new THREE.Vector3(), P = w.plotPoint;
+    const can = (x, z, r) => {
+      const m = w.matAt(x, z);
+      return Math.hypot(x - SQUARE[0], z - SQUARE[1]) > 155 && (m === w.VILLAGE || m === w.FARM) && Y(x, z) > 2 && w.clearOfRoads(x, z, r)
+        && w.isFree(x, z, r) && w.riverDist(x, z) > 24 && !w.inLake(x, z) && w.normalAt(x, z, nv, 4).y > .88;
+    };
+    const limit = Math.ceil(Math.hypot(w.W, w.L) / (2 * Math.min(w.plotWidth, w.plotDepth)));
+    for (let i = -limit; i <= limit; i++) for (let j = -limit; j <= limit; j++) {
+      const [x, z] = P(i + .5, j + .5);
+      if (Math.abs(x) > -w.X0 || Math.abs(z) > -w.Z0) continue;
+      // Each plot owns two edges. Leave an entrance and room at corners.
+      for (const [di, dj, length] of [[1, 0, w.plotWidth], [0, 1, w.plotDepth]]) {
+        const t = R(), gap = .2 + R() * .6;
+        if (t > .42) continue;
+        const wall = t < .21, n = Math.round(length / (wall ? 2.3 : 1.9));
+        for (let m = 1; m < n - 1; m++) {
+          const f = (m + .5) / n;
+          if (Math.abs(f - gap) * length < 3) continue;
+          const [a, b] = P(i + di * f, j + dj * f);
+          if (!can(a, b, 2)) continue;
+          if (wall) w.stones.push([a, b, -w.plotAngle - dj * PI / 2]);
+          else w.wishes.push([R() < .8 ? 'bush' : 'bush2', a, b, .75 + R() * .5]);
+        }
+      }
+      if (!can(x, z, 14) || Math.hypot(x - SQUARE[0], z - SQUARE[1]) < 60) continue;
+      const t = R();
+      if (t < .12) {
+        w.clearPlot(x, z);
+        w.groves.push({ x, z, a: 36, b: 24, r: -w.plotAngle, k: pick(['olive', 'olive', 'oak2']) });
+      } else if (t < .22) {
+        w.clearPlot(x, z);
+        for (let m = 0; m < 7; m++) {
+          const [a, b] = P(i + .14 + R() * .72, j + .14 + R() * .72);
+          if (!can(a, b, 3)) continue;
+          const y = Y(a, b);
+          k.add(cyl(18), '#c9a75a', a, y + .68, b, .75, 1.3, .75, { r: [0, R() * 3, PI / 2] });
+          w.addPole(a, b, .8, y, y + 1.4);
+          w.reserve(a, b, 1.2, 0);
+        }
+      } else if (t < .26) {
+        w.clearPlot(x, z);
+        build(k, x, z, -w.plotAngle, OTHER[pick(['shed', 'barn', 'shed'])], 9);
+      }
+    }
+    out(k);
+  };
+
+  // Jump lane in the meadow facing the pink cart. Leave the main road clear.
+  {
+    const k = new Kit(), [x, z, yaw] = CART_START;
+    const run = 40, length = 12, width = 8, rise = 3;
+    const point = distance => at(x, z, yaw, 0, distance);
+    for (let d = 0; d <= 204; d += 6) w.reserve(...point(d), 6);
+    const base = Y(...point(run)) - .05;
+    const pitch = -Math.atan2(rise, length), span = Math.hypot(length, rise);
+    const [rx, rz] = point(run);
+    k.push(rx, base, rz, yaw);
+    // Timber trestles and a continuous inclined deck with painted edge stripes.
+    for (let i = 1; i <= 6; i++) {
+      const h = rise * i / 6, d = length * i / 6 - .15;
+      for (const side of [-1, 1]) k.box(WOOD[1], side * (width / 2 - .35), -.35, d, .32, h + .14, .3);
+      k.box(WOOD[1], 0, h - .44, d, width - .24, .24, .28);
+    }
+    // A solid back keeps riders from driving through the high end in reverse.
+    k.box(WOOD[1], 0, -.2, length - .16, width - .24, rise - .12, .28);
+    solid(x, z, yaw, 0, run + length - .16, width / 2 - .12, .14, base - .2, base + rise - .32);
+    const slope = { r: [pitch, 0, 0] };
+    for (let i = 0; i < 24; i++) {
+      const t = (i + .5) / 24;
+      k.add(box(), WOOD[i % 3], 0, rise * t - .105, length * t, width, .2, span / 24, slope);
+    }
+    for (const side of [-1, 1]) {
+      k.add(box(), '#ffcc48', side * (width / 2 - .24), rise / 2, length / 2, .28, .025, span, slope);
+      for (const d of [3, 6, 9]) {
+        k.add(box(), '#fff1cc', side * 1.05, rise * d / length + .018, d, 2.5, .03, .4,
+          { r: [pitch, side * .56, 0] });
+      }
+    }
+    k.pop();
+    out(k);
+    w.addDeck(...point(run + length / 2), width / 2, length / 2, yaw, base, base + rise);
+  }
 
   // ---------------------------------------------------------- main village
   { const k = new Kit(), [sx, sz] = SQUARE, sy = Y(sx, sz);
-    k.push(sx, sy, sz); k.cyl(STONE, 0, -.6, 0, 4.2, 1.2, { n: 28 }); k.cyl('#9adbe8', 0, .5, 0, 3.7, .14, { n: 28 }); k.add(ring(.09, 28), '#f3eadb', 0, .62, 0, 4, 4, 4, { r: [PI / 2, 0, 0] }); k.add(lathe([[.9, 0], [.5, .5], [.35, 1.6], [1.6, 2.1], [1.75, 2.35], [1.5, 2.3], [.3, 2.2], [.25, 3], [.75, 3.3], [.8, 3.45], [0, 3.35]], 18), '#f3eadb', 0, .5, 0); k.pop();
-    w.addPole(sx, sz, 4.2, sy - 1, sy + 3); w.reserve(sx, sz, 24);
-    for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283 + .3, x = sx + Math.sin(a) * 8.4, z = sz + Math.cos(a) * 8.4; bench(k, x, sy, z, a + PI); spot('sit', x, z, a + PI); } for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; lamp(k, sx + Math.sin(a) * 19.3, sz + Math.cos(a) * 19.3); pot(k, sx + Math.sin(a + .39) * 18.6, sy, sz + Math.cos(a + .39) * 18.6, 1.7); }
-    for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283 + .15, x = sx + Math.sin(a) * 14.6, z = sz + Math.cos(a) * 14.6; if (a > 2.1 && a < 3.9) continue; w.wishes.push([i % 2 ? 'ash' : 'oak2', x, z, .62, 1]); k.add(ring(.16, 20), STONE, x, sy + .1, z, 1.2, 1.2, 1.4, { r: [PI / 2, 0, 0] }); k.cyl('#4b3727', x, sy - .2, z, 1.15, .32, { n: 16 }); }
-    // café
-    const face = (dx, dz) => { const x = sx + dx, z = sz + dz; return [x, z, Math.atan2(sx - x, sz - z)]; };
-    { const [x, z, ry] = face(-28, 9), h = build(k, x, z, ry, OTHER.shop, 9, '#ecd9b9', TILE[0], '#4c7f78'); spot('cafe', ...at(x, z, ry, 0, 6.2), ry);
-      for (const [tx, tz] of [[-4.5, 9], [0, 10.4], [4.5, 9]]) { const [a, b] = at(x, z, ry, tx, tz), y = Y(a, b); k.push(a, y, b, ry); k.cyl('#fffaf0', 0, 0, 0, .06, 2.7, { n: 6 }); k.cyl('#fffaf0', 0, .72, 0, .7, .07, { n: 14 }); k.add(cone(10), pick(ROOFS), 0, 2.75, 0, 1.8, .7, 1.8); for (const q of [0, 2.1, 4.2]) { k.cyl(WOOD[0], Math.cos(q) * 1.15, 0, Math.sin(q) * 1.15, .24, .46, { n: 8 }); } k.pop(); w.addPole(a, b, .7, y, y + 1); spot('eat', a + 1.15, b, -PI / 2); } }
-    // shop
-    { const [x, z, ry] = face(3, 29.5), h = build(k, x, z, ry, OTHER.shop, 9, '#f4eee3', TILE[2], '#56758f'); for (const s of [-1.2, 1.4, 3.8]) { const [a, b] = at(x, z, ry, s, 5.3), y = Y(a, b); k.push(a, y, b, ry); k.box(WOOD[0], 0, 0, 0, 1.9, .75, .9); for (let i = 0; i < 18; i++) k.add(ball(1), ['#c0452c', '#d9a02e', '#7fa348', '#7c4a8c'][(i / 5 | 0) % 4], -.8 + (i % 6) * .32, .84, -.3 + (i / 6 | 0) * .3, .14, .13, .14); k.pop(); } spot('shop', ...at(x, z, ry, 1.6, 7), ry); }
-    // more buildings around the square, wherever no street comes in
-    { let a = 0; for (const [m, col] of [['hall', '#a5544e'], ['shop', '#bd8c42'], ['shop', '#74875a'], ['shop', '#a5544e']]) { for (; a < 6.3; a += .06) { const r = m === 'hall' ? 34 : 30, x = sx + Math.sin(a) * r, z = sz + Math.cos(a) * r; let bad = 0; if (w.near(x, z, m === 'hall' ? 10 : 8.5, sx, sz)) bad = 1; for (let i = 0; i < 12; i++) bad += w.roadAt(x + Math.cos(i * .524) * 7.5, z + Math.sin(i * .524) * 7.5); if (bad) continue; build(k, x, z, a + PI, OTHER[m], m === 'hall' ? 10 : 8.5, pick(WALLS), pick(TILE), col); used.push([x, z]); a += .5; break; } } }
-    // market stalls
-    for (let i = 0; i < 4; i++) { const a = 2.35 + i * .42, x = sx + Math.sin(a) * 14.4, z = sz + Math.cos(a) * 14.4, y = Y(x, z), c = pick(ROOFS); k.push(x, y, z, a + PI); for (const [q, r] of [[-1.3, -.8], [1.3, -.8], [-1.3, .8], [1.3, .8]]) k.cyl(WOOD[0], q, 0, r, .06, r > 0 ? 2.2 : 2.6, { n: 5 }); k.box(WOOD[2], 0, .1, .5, 2.6, .8, .8); for (let j = 0; j < 7; j++) k.add(box(), j % 2 ? '#fff7ea' : c, -1.32 + j * .44, 2.42, 0, .44, .06, 2.3, { r: [.18, 0, 0] }); for (let j = 0; j < 16; j++) k.add(ball(0), ['#e8653f', '#ffc93f', '#8fc45a', '#ff8fb0'][j / 4 | 0], -1.1 + (j % 8) * .31, 1, .3 + (j / 8 | 0) * .35, .14, .14, .14); k.pop(); solid(x, z, a + PI, 0, .3, 1.4, .7, y, y + 1.5); spot('shop', ...at(x, z, a + PI, 0, -1), a + PI); }
+    w.reserve(sx, sz, SQUARE_R + .5);
+    // the directions in which streets leave the square
+    const ways = [];
+    for (const l of D.lines) for (let i = 0; i < l.p.length - 2; i += 2) for (let t = 0; t < 1; t += .05) {
+      const x = w.lerp(l.p[i], l.p[i + 2], t) - sx, z = w.lerp(l.p[i + 1], l.p[i + 3], t) - sz, a = Math.atan2(x, z);
+      if (Math.abs(Math.hypot(x, z) - SQUARE_R) < .3 && !ways.some(b => Math.abs(Math.sin((a - b.a) / 2)) < .1)) ways.push({ a, l });
+    }
+    ways.sort((a, b) => a.a - b.a);
+    // a round blue walking sign where each street begins
+    for (const { a, l } of ways) { const r = SQUARE_R + .9, b = a + (l.w + 1.5) / r, x = sx + Math.sin(b) * r, z = sz + Math.cos(b) * r, y = Y(x, z); k.push(x, y, z, a);
+        k.cyl('#3b3947', 0, -.3, 0, .05, 3, { n: 8 }); for (const f of [1, -1]) { k.cyl('#f3eadb', 0, 2.55, f * .05, .47, .03, { n: 24, r: [PI / 2, 0, 0] }); k.add(ball(2), '#3f78a8', 0, 2.55, f * .06, .42, .42, .035); const q = f * .1; k.add(ball(1), '#ffffff', 0, 2.77, q, .065, .065, .02); k.beam('#ffffff', [0, 2.68, q], [0, 2.48, q], .05, { n: 5 }); for (const s of [-1, 1]) { k.beam('#ffffff', [0, 2.5, q], [s * .11, 2.28, q], .032, { n: 5 }); k.beam('#ffffff', [0, 2.66, q], [s * .13, 2.5, q], .024, { n: 5 }); } } k.pop(); w.addPole(x, z, .06, y, y + 2.6); }
+    // one ring of small shops looks onto the square, open only where a street comes in
+    const NAMES = ['BAKERY', 'BOOKS', 'CAFÉ', 'FLOWERS', 'TOYS', 'GROCER', 'TEA ROOM', 'POTTERY', 'SWEETS', 'GIFTS', 'CAFÉ', 'FRUIT'], cafes = []; let made = 0;
+    ways.forEach(({ a }, i) => {
+      const next = i + 1 < ways.length ? ways[i + 1].a : ways[0].a + 2 * PI, room = next - a - .47, n = Math.floor(room / .226) + 1;
+      if (room > 0) for (let j = 0; j < n; j++) {
+        const b = a + .235 + (n > 1 ? room * j / (n - 1) : room / 2), r = SQUARE_R + 3.6, x = sx + Math.sin(b) * r, z = sz + Math.cos(b) * r, ry = b + PI, name = NAMES[made % NAMES.length];
+        build(k, x, z, ry, shopfront, 5.1, WALLS[made % WALLS.length], TILE[made * 2 % TILE.length], ['#34716b', '#8b4936', '#915271', '#3e6074', '#ac4732', '#6e7738'][made % 6], name);
+        used.push([x, z]); made++;
+        const cafe = name === 'CAFÉ' || name === 'TEA ROOM'; if (cafe) cafes.push(b);
+        spot(cafe ? 'cafe' : 'shop', ...at(x, z, ry, -2.9, 5.6), ry);
+      }
+    });
+    makeCenter(k, sx, sy, sz, { spot, at, lampsAt, ways: ways.map(o => o.a), cafes, R: SQUARE_R, plant(x, z) { pot(k, x, sy, z, 1.7); } });
+    // no house in the way of the cart the player starts in
+    const ahead = (x, z) => { const [a, b, r] = CART_START, u = (x - a) * Math.sin(r) + (z - b) * Math.cos(r), v = (x - a) * Math.cos(r) - (z - b) * Math.sin(r); return u > -12 && u < 200 && Math.abs(v) < 18; };
     // workshop
-    { const [x, z] = map(618, 545), ry = Math.atan2(map(600, 540)[0] - x, map(600, 540)[1] - z), h = level(x, z, 7); build(k, x, z, ry, OTHER.barn, 10); for (let i = 0; i < 9; i++) { const [a, b] = at(x, z, ry, -6.2 - (i % 3) * .5, 3 + (i / 3 | 0) * .2); k.box(WOOD[i % 3], a, Y(a, b) + (i / 3 | 0) * .3, b, .32, .28, 3.4, { r: [0, ry, 0] }); } w.reserve(x, z, 11); used.push([x, z]); spot('build', ...at(x, z, ry, 0, 6.6), ry); spot('build', ...at(x, z, ry, -4, 7.6), ry); }
+    { const [x, z] = map(618, 545), ry = Math.atan2(map(600, 540)[0] - x, map(600, 540)[1] - z); build(k, x, z, ry, OTHER.barn, 10); for (let i = 0; i < 9; i++) { const [a, b] = at(x, z, ry, -6.2 - (i % 3) * .5, 3 + (i / 3 | 0) * .2); k.box(WOOD[i % 3], a, Y(a, b) + (i / 3 | 0) * .3, b, .32, .28, 3.4, { r: [0, ry, 0] }); } w.reserve(x, z, 11); used.push([x, z]); spot('build', ...at(x, z, ry, 0, 6.6), ry); spot('build', ...at(x, z, ry, -4, 7.6), ry); }
     // village tree with a swing
     { const [x, z] = map(556, 470); w.reserve(x, z, 9); const y = Y(x, z); k.push(x, y, z); w.wishes.push(['oak', x, z, 1.35]); for (const s of [2.6, 4.8]) { k.beam(WOOD[1], [s, -.3, -.9], [s, 3.4, .4], .08); k.beam(WOOD[1], [s, -.3, 1.7], [s, 3.4, .4], .08); } k.beam(WOOD[1], [2.4, 3.4, .4], [5, 3.4, .4], .08); for (const s of [3.3, 4.1]) k.beam('#e9dcc0', [s, 3.4, .4], [s, .7, .4], .03, { n: 4 }); k.box(WOOD[0], 3.7, .62, .4, 1, .07, .35); for (let i = 0; i < 12; i++) k.add(orb(8), '#ffdf9a', Math.cos(i) * (2 + i % 4), 3.6 + Math.sin(i * 2) * .5, Math.sin(i) * (2 + i % 4), .1, .1, .1, { g: 1.4 }); k.pop(); w.addPole(x, z, 1.1, y, y + 6); used.push([x, z]); spot('sit', x - 3, z + 3, 2); }
-    out(k); const h = new Kit(), n = village(h, sx + 20, sz - 30, 460, 10, ['shop', 'shed', 'glass', 'barn', 'shop', 'shed', 'barn', 'glass', 'shed', 'shop', 'barn', 'shed', 'glass', 'shed'], (x, z) => w.matAt(x, z) === w.VILLAGE && Math.hypot(x - sx, z - sz) > 38); out(h); spots.count = [n];
-    for (const [a, b] of [[19, 13], [21, 10]]) start.bikes.push([sx + a, sz + b, .4]); start.cars.push([...map(596, 536), 2.9], [...map(606, 500), .4]); }
+    out(k); const h = new Kit(), n = village(h, sx + 20, sz - 30, 225, 92, [], (x, z) => (w.matAt(x,z) === w.VILLAGE || Math.hypot(x-sx,z-sz) < 185 && w.matAt(x,z) === w.FARM) && Math.hypot(x - sx, z - sz) > SQUARE_R + 17 && !ahead(x, z), ['street','road'], true); out(h); spots.count = [n];
+    for (const [a, b] of [[51, 4.4], [53.5, 4.4]]) start.bikes.push([sx + a, sz + b, .4]); start.cars.push([...map(596, 536), 2.9], [...map(606, 500), .4]); }
+  { const k = new Kit(); makeRoundabouts(k); out(k); }
   // ---------------------------------------------------------- the two smaller villages
   { const k = new Kit(), [x, z] = map(891, 497), y = Y(x, z); w.reserve(x, z, 10); k.cyl(STONE, x, y - .5, z, 1.5, 1.4, { n: 14 }); k.cyl('#2b4a5c', x, y + .8, z, 1.15, .14, { n: 14 }); for (const s of [-1.3, 1.3]) k.box(WOOD[0], x + s, y, z, .16, 3, .16); k.add(cone(4), '#c9606f', x, y + 3.4, z, 2.1, 1, 2.1, { r: [0, .785, 0] }); w.addPole(x, z, 1.5, y, y + 2); bench(k, x + 5, y, z + 3, -2.2); bench(k, x - 5, y, z - 3, 1); spot('sit', x + 5, z + 3, -2.2); spots.count.push(village(k, ...map(898, 478), 300, 5, ['shop', 'shed', 'barn', 'glass', 'shed', 'barn'], (a, b) => w.matAt(a, b) !== w.FOREST)); out(k); start.bikes.push([x + 7, z - 4, 1]); start.cars.push([...map(903, 507), .4]); }
   { const k = new Kit(), [x, z] = map(178, 670), y = Y(x, z); w.reserve(x, z, 9); k.cyl(STONE, x, y - .5, z, 1.7, .9, { n: 14 }); k.add(cone(7), '#e8653f', x, y + .9, z, .7, 1.4, .7, { g: 1.6 }); k.add(cone(6), '#ffc93f', x + .2, y + .8, z, .4, 1, .4, { g: 1.8 }); w.addPole(x, z, 1.7, y, y + 1); for (const a of [0, 1.6, 3.2, 4.7]) { bench(k, x + Math.sin(a) * 5, y, z + Math.cos(a) * 5, a + PI); spot('sit', x + Math.sin(a) * 5, z + Math.cos(a) * 5, a + PI); } spots.count.push(village(k, ...map(178, 680), 300, 3, ['shop', 'shed', 'barn', 'shed', 'glass'])); out(k); start.bikes.push([x + 7, z + 2, 1]); start.cars.push([...map(190, 676), 1.4]); }
@@ -119,7 +357,7 @@ export function buildPlaces(U, scene) {
   { const k = new Kit(); let i = 0;
     for (const my of [336, 352]) { let [x, z] = map(676, my); while (Y(x, z) > .5) x -= 1.5; const x0 = x + 9, len = 66, cx = x0 - len / 2; for (let q = 0; q < len; q += 1.1) k.box(WOOD[q * 10 % 3 | 0], x0 - q - .55, 1.35, z, 1, .14, 4.4); for (const s of [-2, 2]) { k.box('#8a6242', cx, 1.12, z + s, len, .24, .2); for (let q = 4; q < len; q += 7) { k.cyl('#7d5a3f', x0 - q, -9, z + s * 1.12, .2, 11.4, { n: 7 }); k.cyl('#fffaf0', x0 - q, 2.4, z + s * 1.12, .22, .14, { n: 7 }); } } w.addDeck(cx, z, len / 2, 2.2, 0, 1.49); for (const q of [14, 34, 54]) { k.cyl(DARK, x0 - q, 1.4, z + 1.9, .05, 2.4, { n: 5 }); k.add(orb(8), '#ffe6b0', x0 - q, 3.9, z + 1.9, .17, .17, .17, { g: 1.35 }); }
       spot('harbor', x0 - 20, z, 0); spot('harbor', x0 - 48, z, PI); start.boats.push([x0 - 44, z + 5.4, -PI / 2, i ? 'sail' : 'motor'], [x0 - 58, z - 5.4, -PI / 2, i ? 'motor' : 'sail'], [x0 - 36, z - 5, -PI / 2, 'motor']); i++; }
-    const [x, z] = map(675, 362), h = level(x, z, 5) + .1; k.push(x, h, z, -PI / 2); HOUSES[3](k, '#e2d3bb', TILE[1], '#56758f'); k.pop(); solid(x, z, -PI / 2, 0, 0, 3.7, 4.6, h - 2, h + 5); w.reserve(x, z, 8);
+    w.reserve(...map(664, 372), 4); const [x, z] = map(675, 362), h = w.gradeSite(x, z, 8) + .18; k.push(x, h, z, -PI / 2); HOUSES[3](k, '#e2d3bb', TILE[1], '#56758f'); k.pop(); solid(x, z, -PI / 2, 0, 0, 3.7, 4.6, h - 2, h + 5); w.reserve(x, z, 8);
     for (let j = 0; j < 14; j++) { const a = x - 11 + (j % 5) * 1.3, b = z + 9 + (j / 5 | 0) * 1.4, y = Y(a, b); if (j < 10) k.box(WOOD[j % 3], a, y, b, 1, .9 + (j % 3) * .15, 1, { r: [0, j, 0] }); else k.cyl('#b0703f', a, y, b, .42, 1.1, { n: 10 }); } spot('harbor', x - 8, z + 6, 2); village(k, ...map(664, 366), 170, 0, ['shed', 'shop', 'shed', 'barn', 'shed', 'shop'], (a, b) => Y(a, b) > 2 && Y(a, b) < 30);
     for (let q = 0; q < 26; q++) { const a = map(664, 352)[0] + (R() - .5) * 90, b = map(664, 352)[1] + (R() - .5) * 150, y = Y(a, b); if (y < 1.6 || y > 6 || !w.isFree(a, b, 3) || w.roadAt(a, b)) continue; w.reserve(a, b, 2, 0); const t = R(); k.push(a, y, b, R() * 6); if (t < .35) { k.add(lathe([[0, 0], [.55, .1], [.8, .5], [.85, .75], [.75, .75], [.5, .2], [0, .15]], 12), pick(['#56758f', '#e2d3bb', '#93564f', '#4f736c']), 0, .12, 0, 1, 1, 2.9, { r: [0, 0, .16], t: 2 }); for (const s of [-.7, .7]) k.box(WOOD[1], 0, .5, s, 1.35, .06, .26, { r: [0, 0, .16] }); w.addPole(a, b, 1.2, y, y + 1); } else if (t < .7) for (let m = 0; m < 5; m++) k.box(WOOD[m % 3], (m % 3) * 1.05 - 1, m > 2 ? .72 : 0, m > 2 ? .1 : 0, .95, .72, .8, { r: [0, R() * .3, 0] }); else { for (let m = 0; m < 4; m++) k.cyl(WOOD[m % 3], Math.cos(m * 1.7) * .6, 0, Math.sin(m * 1.7) * .6, .34, .95, { n: 12, top: .94 }); } k.pop(); }
     out(k); start.bikes.push([x - 9, z - 6, 1]); start.cars.push([...map(664, 372), .2]); }
@@ -133,12 +371,12 @@ export function buildPlaces(U, scene) {
 
   // ---------------------------------------------------------- lighthouse
   let beam; { const k = new Kit(), [x, z] = map(1090, 215), y = Y(x, z); w.reserve(x, z, 11); k.push(x, y, z); k.add(lathe([[5.4, -4], [5.2, .5], [4.3, .6], [3.9, 7], [3.3, 14], [2.9, 21], [3, 22.4], [4.1, 23.2], [4.1, 23.6], [0, 23.6]], 24), '#fffaf0', 0, 0, 0, 1, 1, 1, { dark: .15 }); k.add(lathe([[4.02, 6], [3.5, 12.2]], 24), '#e5483f', 0, 0, 0, 1.02, 1, 1.02); k.add(lathe([[3.26, 15.6], [2.98, 20]], 24), '#e5483f', 0, 0, 0, 1.02, 1, 1.02); k.cyl(GLASS, 0, 23.6, 0, 2, 3, { n: 14, g: .5 }); k.add(orb(12), '#ffe9a8', 0, 25.1, 0, .9, 1.1, .9, { g: 2 }); for (let i = 0; i < 7; i++) k.cyl(DARK, Math.cos(i * .9) * 2.03, 23.6, Math.sin(i * .9) * 2.03, .07, 3, { n: 4 }); k.add(lathe([[2.7, 26.5], [2.5, 27], [1.2, 28.4], [.2, 29.2], [0, 30.6]], 18), '#e5483f', 0, 0, 0); k.add(ring(.02, 24), DARK, 0, 24.7, 0, 3.95, 3.95, 3.95, { r: [PI / 2, 0, 0] }); for (let i = 0; i < 16; i++) k.cyl(DARK, Math.cos(i * .3927) * 3.95, 23.6, Math.sin(i * .3927) * 3.95, .04, 1.1, { n: 4 }); door(k, 0, .5, 4.35, 0, '#e5483f'); for (const [a, h] of [[2, 4.4], [4, 13.6], [0, 21], [1, 13.6]]) window_(k, Math.sin(a) * (4.2 - h * .055), h, Math.cos(a) * (4.2 - h * .055), a, .4); k.pop(); w.addPole(x, z, 4.6, y - 4, y + 23.3); w.addDeck(x, z, 2.9, 2.9, 0, y + 23.6);
-    const hx = x - 13, hz = z + 8; k.push(hx, level(hx, hz, 4), hz, .5); HOUSES[0](k, '#f4eee3', TILE[0], '#a5544e'); k.pop(); w.addPole(hx, hz, 4.2, y - 4, y + 6); w.reserve(hx, hz, 8); bench(k, x + 8, Y(x + 8, z - 3), z - 3, 1.9); spot('light', x + 6, z + 5, 1); out(k); start.bikes.push([x - 4, z + 11, .4]);
+    const hx = x - 13, hz = z + 8; k.push(hx, w.gradeSite(hx, hz, 7) + .18, hz, .5); HOUSES[0](k, '#f4eee3', TILE[0], '#a5544e'); k.pop(); w.addPole(hx, hz, 4.2, y - 4, y + 6); w.reserve(hx, hz, 8); bench(k, x + 8, Y(x + 8, z - 3), z - 3, 1.9); spot('light', x + 6, z + 5, 1); out(k); start.bikes.push([x - 4, z + 11, .4]);
     const g = new THREE.CylinderGeometry(1, 34, 520, 20, 1, true); g.translate(0, -260, 0); g.rotateX(-PI / 2 + .02); beam = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { n: U.night }, vertexShader: 'varying float d; void main(){ d=uv.y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying float d; uniform float n; void main(){ gl_FragColor=vec4(vec3(1.,.88,.6)*n*.17*d*d,1.); }' })); beam.position.set(x, y + 25.1, z); group.add(beam); spin.push([beam, 'y', .45]); }
 
   // ---------------------------------------------------------- wind and sun power
   { const k = new Kit(); for (const [mx, my] of [[956, 408], [1006, 348], [1050, 300]]) { const [x, z] = map(mx, my), y = Y(x, z); w.reserve(x, z, 5); k.add(lathe([[2.4, -3], [1.9, .3], [1.25, .5], [.75, 40], [0, 40.2]], 14), '#f7f9fa', x, y, z); k.add(orb(12), '#f7f9fa', x, y + 40.4, z - .8, 1.05, 1, 2.6); w.addPole(x, z, 1.6, y - 3, y + 38); const b = new Kit(); b.add(orb(10), '#e2725b', 0, 0, .2, .75, .75, 1.1); for (let i = 0; i < 3; i++) { const g = lathe([[.15, 0], [.62, 2.4], [.42, 9], [.12, 17], [0, 17.4]], 8); b.m = new THREE.Matrix4().makeRotationZ(i * 2.0944); b.add(g, '#fbfcfd', 0, 0, 0, 1.25, 1, .26, { r: [0, .4, 0] }); b.add(g, '#e2725b', 0, 14.4, 0, .9, .16, .24); } const m = mesh(b, U); m.position.set(x, y + 40.4, z + 1.9); group.add(m); spin.push([m, 'z', .8 + R() * .3]); }
-    const [x, z] = map(726, 556); w.reserve(x, z, 36); for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) { const a = x - 24 + i * 9.4, b = z - 17 + j * 10.5, y = Y(a, b); k.cyl(METAL, a, y - .5, b, .12, 2.5, { n: 6 }); solar(k, a, y + 2.1, b, 7.6, 4.2, .5); solid(a, b, 0, 0, 0, 3.4, 1.4, y, y + 1.6); } const hx = x + 26, hz = z + 25, hy = level(hx, hz, 3); k.push(hx, hy, hz, 2.5); k.add(slab(6, 4, 1, 3, .1), '#e6eef4', 0, -.6, 0); k.add(slab(6.6, 4.6, 1.2, .3, .1), '#4f9d8f', 0, 2.35, 0); for (const q of [-1.6, 0, 1.6]) k.add(slab(1, .1, .1, 1.6, .02), '#7ff0c0', q, .3, 2.02, 1, 1, 1, { g: 1.25 }); k.pop(); solid(hx, hz, 2.5, 0, 0, 3, 2, hy, hy + 3); w.reserve(hx, hz, 5); spot('power', x + 20, z + 28, 1); spot('power', x - 14, z + 24, 3); out(k); }
+    const [x, z] = map(726, 556); w.reserve(x, z, 36); for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) { const a = x - 24 + i * 9.4, b = z - 17 + j * 10.5, y = Y(a, b); k.cyl(METAL, a, y - .5, b, .12, 2.5, { n: 6 }); solar(k, a, y + 2.1, b, 7.6, 4.2, .5); solid(a, b, 0, 0, 0, 3.4, 1.4, y, y + 1.6); } const hx = x + 26, hz = z + 25, hy = w.gradeSite(hx, hz, 4) + .1; k.push(hx, hy, hz, 2.5); k.add(slab(6, 4, 1, 3, .1), '#e6eef4', 0, -.6, 0); k.add(slab(6.6, 4.6, 1.2, .3, .1), '#4f9d8f', 0, 2.35, 0); for (const q of [-1.6, 0, 1.6]) k.add(slab(1, .1, .1, 1.6, .02), '#7ff0c0', q, .3, 2.02, 1, 1, 1, { g: 1.25 }); k.pop(); solid(hx, hz, 2.5, 0, 0, 3, 2, hy, hy + 3); w.reserve(hx, hz, 5); spot('power', x + 20, z + 28, 1); spot('power', x - 14, z + 24, 3); out(k); }
 
   // ---------------------------------------------------------- mine
   { const k = new Kit(), [x, z] = map(236, 610), y = Y(x, z), ry = .15; w.reserve(x, z, 16); k.push(x, y, z, ry); for (let i = 0; i < 90; i++) { const a = PI * i / 89, t = R(); rockAt(k, Math.cos(a) * (5.9 + R() * 3.6), Math.sin(a) * (6.9 + R() * 2.6) - .6, -2.6 - t * 9, 1.1 + R() * 1.3, R() < .5 ? '#8f8492' : '#a3979f'); } k.add(vault(6.4, 2.2, 5.2, 12, .5), '#4a4350', 0, -.2, -6.5); k.box('#17141c', 0, -.2, -11.5, 6, 5.4, .3); for (const q of [.2, -4, -8]) { k.box(WOOD[1], -2.75, -.2, q, .45, 4, .45); k.box(WOOD[1], 2.75, -.2, q, .45, 4, .45); k.box(WOOD[0], 0, 3.7, q, 6.3, .5, .5); k.add(orb(8), '#ffdf9a', 0, 3.4, q, .2, .2, .2, { g: 1.7 }); } for (let i = 0; i < 15; i++) k.add(cone(5), ['#7ff0e0', '#b79aff', '#ff9ad0'][i % 3], (i % 2 ? 2.4 : -2.4), .1 + R() * 2.6, -5 - R() * 6, .16, .7 + R() * .5, .16, { r: [R() * .8, 0, i % 2 ? 1.2 : -1.2], g: 1.7 });
@@ -159,9 +397,9 @@ export function buildPlaces(U, scene) {
     const ramp = [at(x, z, 0, -4, -20.4), at(x, z, 0, -4, -12.8)]; k.push(x - 4, h - 1.35, z - 16.6); k.add(box(), '#d8ccb8', 0, -.02, 0, 6.8, .22, 8.05, { r: [-Math.atan2(2.65, 7.6), 0, 0] }); k.pop(); lamp(k, ramp[0][0] - 4.2, ramp[0][1]); lamp(k, ramp[0][0] + 4.2, ramp[0][1]); out(k); start.cars.push([...map(404, 740.6), 1.7]); start.bikes.push([x + 6, z - 18, 1.2]); }
 
   // ---------------------------------------------------------- farms
-  { const k = new Kit(), pens = []; for (const [mx, my, fx, fy] of [[466, 630, 474, 642], [668, 628, 655, 634], [772, 628, 770, 611]]) { const [x, z] = map(mx, my), [a, b] = map(fx, fy), ry = Math.atan2(a - x, b - z), h = level(x, z, 7); k.push(x, h, z, ry); OTHER.barn(k, 0, TILE[1]); k.cyl('#dfe5ea', 7.6, -2, -2.5, 1.9, 10.4, { n: 16 }); k.add(dome(16), '#5b86b8', 7.6, 8.4, -2.5, 1.95, 1.4, 1.95); k.pop(); solid(x, z, ry, 0, 0, 4.6, 6.1, h - 3, h + 7); { const [c, d] = at(x, z, ry, 7.6, -2.5); w.addPole(c, d, 1.9, h - 2, h + 9); } w.reserve(x, z, 13); used.push([x, z]); spot('farm', ...at(x, z, ry, 2, 8.6), ry); spot('farm', ...at(x, z, ry, -9, 4), ry); spot('farm', ...at(x, z, ry, -12, -6), ry);
+  { const k = new Kit(), pens = []; for (const [mx, my, fx, fy] of [[466, 630, 474, 642], [668, 628, 655, 634], [772, 628, 770, 611]]) { const [x, z] = map(mx, my), [a, b] = map(fx, fy), ry = Math.atan2(a - x, b - z), h = w.gradeSite(x, z, 10) + .18; k.push(x, h, z, ry); OTHER.barn(k, 0, TILE[1]); k.cyl('#dfe5ea', 7.6, -2, -2.5, 1.9, 10.4, { n: 16 }); k.add(dome(16), '#5b86b8', 7.6, 8.4, -2.5, 1.95, 1.4, 1.95); k.pop(); solid(x, z, ry, 0, 0, 4.6, 6.1, h - 3, h + 7); { const [c, d] = at(x, z, ry, 7.6, -2.5); w.addPole(c, d, 1.9, h - 2, h + 9); } w.reserve(x, z, 13); used.push([x, z]); spot('farm', ...at(x, z, ry, 2, 8.6), ry); spot('farm', ...at(x, z, ry, -9, 4), ry); spot('farm', ...at(x, z, ry, -12, -6), ry);
       for (let i = 0; i < 6; i++) { const [c, d] = at(x, z, ry, -7.6 - (i % 3) * 1.9, 9 + (i / 3 | 0) * 2.3), y = Y(c, d); if (w.roadAt(c, d)) continue; k.add(cyl(14), '#e3bf62', c, y + .8, d, .85, 1.5, .85, { r: [0, ry, PI / 2] }); }
-      for (const s of [0, 1]) { const [c, d] = at(x, z, ry, 17 + s * 7.4, -4), y = level(c, d, 5); k.push(c, y, d, ry); OTHER.glass(k); k.pop(); solid(c, d, ry, 0, 0, 2.8, 7, y - 1, y + 3); w.reserve(c, d, 8); }
+      for (const s of [0, 1]) { const [c, d] = at(x, z, ry, 17 + s * 7.4, -4), y = w.gradeSite(c, d, 5) + .18; k.push(c, y, d, ry); OTHER.glass(k); k.pop(); solid(c, d, ry, 0, 0, 2.8, 7, y - 1, y + 3); w.reserve(c, d, 8); }
       const c = [[-16, -9], [-16, -31], [8, -31], [8, -9]].map(p => at(x, z, ry, ...p)); c.forEach((p, i) => fence(k, p, c[(i + 1) % 4])); w.reserve(...at(x, z, ry, -4, -20), 14); pens.push([...at(x, z, ry, -4, -20), ry]); } out(k); spots.pens = pens.map(p => ({ x: p[0], z: p[1], ry: p[2] })); }
 
   // ---------------------------------------------------------- bridge, beaches
@@ -177,7 +415,40 @@ export function buildPlaces(U, scene) {
       for (let f = 0; f < 4; f++) { const y0 = y + .1 + f * 3.6, y1 = y0 + 3.6, s = f % 2 ? 1 : -1; const n = 14; for (let i = 0; i < n; i++) k.box(WOOD[i % 3], x + s * 1.75, w.lerp(y0, y1, i / n) + .05, z + (f % 2 ? -1 : 1) * w.lerp(2.6, -2.6, (i + .5) / n), 1.9, .12, .46); w.addDeck(x + s * 1.75, z, 1.1, 2.8, f % 2 ? 0 : PI, y0, y1); k.box(WOOD[0], x, y1 - .08, z + (f % 2 ? 1 : -1) * 3.5, 5.6, .14, 1.7); w.addDeck(x, z + (f % 2 ? 1 : -1) * 3.5, 2.8, .85, 0, y1 + .06); }
       const t = y + 14.6; k.box(WOOD[2], x - 1.75, t - .05, z, 2.9, .14, 8.6); w.addDeck(x - 1.75, z, 1.5, 4.3, 0, t + .1); for (const [a, b, c, d] of [[-3.2, -4.3, -3.2, 4.3], [-3.2, -4.3, 2.8, -4.3]]) { k.beam(WOOD[0], [x + a, t + 1.1, z + b], [x + c, t + 1.1, z + d], .06); for (let i = 0; i <= 5; i++) k.box(WOOD[1], x + w.lerp(a, c, i / 5), t, z + w.lerp(b, d, i / 5), .09, 1.1, .09); } k.add(cone(4), '#4f9d8f', x, t + 4, z, 6, 2.2, 6, { r: [0, .785, 0] }); spot('hike', x + 5, z + 6, 1); }
     { const [x, z] = map(236, 513), y = Y(x, z); for (let i = 0; i < 5; i++) k.add(ball(1), '#9a909c', x + 2, y + .3 + i * .55, z, .95 - i * .16, .42, .95 - i * .16); k.cyl('#fffaf0', x, y - 1, z, .07, 7, { n: 6 }); const f = new Kit(); f.add(box(), '#2f86c8', 1.3, 0, 0, 2.6, 1.6, .05); f.add(cyl(18), '#ffd25e', 1.1, 0, 0, .42, .09, .42, { r: [PI / 2, 0, 0] }); const m = mesh(f, U); m.position.set(x, y + 5.1, z); group.add(m); spin.push([m, 'wave', 1]); bench(k, x - 3, y, z + 2, .4); spot('hike', x - 2, z - 2, 2); }
-    { const [x, z] = map(330, 468); w.reserve(x, z, 10); for (const [a, b, c, r] of [[-5, -1, '#e2725b', .8], [4, -5, '#d99a3d', -.5], [5.5, 3, '#5b86b8', -1.5]]) { const y = Y(x + a, z + b); k.push(x + a, y, z + b, r); k.add(cone(4), c, 0, 1.05, 0, 2, 2.3, 2, { r: [0, .785, 0] }); k.add(cone(3), '#3a3346', 0, .75, 1, .55, 1.5, .5, { r: [-.5, PI, 0] }); k.pop(); w.addPole(x + a, z + b, 1.4, y, y + 2); } const y = Y(x, z); for (let i = 0; i < 9; i++) k.add(ball(0), '#8f8790', x + Math.cos(i * .7) * .95, y + .1, z + Math.sin(i * .7) * .95, .26, .2, .26); k.add(cone(6), '#ff8a3c', x, y + .6, z, .5, 1.2, .5, { g: 1.8 }); k.add(cone(5), '#ffd25e', x, y + .5, z, .28, .9, .28, { g: 2 }); lampsAt.push([x, y + 1.4, z]); spot('hike', x + 2, z + 2, 3); spot('hike', x - 2, z + 2, 2); }
+    // Lakeside campsite, clear of the steep trail and above the waterline.
+    { const [x, z] = map(363, 470);
+      w.gradeSite(x, z, 10);
+      w.reserve(x, z, 10);
+      for (const [a, b, c] of [[-5, -1, '#e2725b'], [4, -5, '#d99a3d'], [5.5, 3, '#5b86b8']]) {
+        const y = Y(x + a, z + b);
+        k.push(x + a, y, z + b, Math.atan2(-a, -b));
+        k.add(cone(4), c, 0, 1.05, 0, 2, 2.3, 2, { r: [0, PI / 4, 0] });
+        k.add(cone(3), '#3a3346', 0, .75, 1, .55, 1.5, .5, { r: [-.5, PI, 0] });
+        k.pop();
+        w.addPole(x + a, z + b, 1.4, y, y + 2);
+      }
+      const y = Y(x, z);
+      k.push(x, y, z);
+      for (const side of [-1, 1]) {
+        const b = side * 2.8;
+        k.add(cyl(12), WOOD[1], 0, .22, b, .24, 2.6, .24, { r: [0, 0, PI / 2] });
+        for (const end of [-1, 1]) k.add(cyl(12), '#d9ac75', end * 1.305, .22, b, .21, .02, .21, { r: [0, 0, PI / 2] });
+        w.addBox(x, z + b, 1.3, .24, 0, y - .1, y + .46);
+        spot('sit', x, z + b, side > 0 ? PI : 0);
+      }
+      for (let i = 0; i < 6; i++) {
+        const row = i < 3 ? 0 : i < 5 ? 1 : 2;
+        const col = i - [0, 3, 5][row];
+        k.add(cyl(8), WOOD[i % 3], -2.6 + (col + row * .5) * .23, .11 + row * .19, 2.8, .115, 1.1, .115, { r: [PI / 2, 0, 0] });
+      }
+      for (let i = 0; i < 9; i++) k.add(ball(0), '#8f8790', Math.cos(i * .7) * .95, .1, Math.sin(i * .7) * .95, .26, .2, .26);
+      k.add(cone(6), '#ff8a3c', 0, .6, 0, .5, 1.2, .5, { g: 1.8 });
+      k.add(cone(5), '#ffd25e', 0, .5, 0, .28, .9, .28, { g: 2 });
+      k.pop();
+      lampsAt.push([x, y + 1.4, z]);
+      spot('hike', x + 2, z + 2, 3);
+      spot('hike', x - 2, z + 2, 2);
+    }
     { let [x, z] = map(352, 480); const [cx, cz] = D.lake.c, l = Math.hypot(cx - x, cz - z), dx = (cx - x) / l, dz = (cz - z) / l; while (Y(x, z) > D.lake.y - .4) { x += dx; z += dz; } const ry = Math.atan2(dx, dz); k.push(x, D.lake.y + .5, z, ry); for (let i = 0; i < 30; i++) k.box(WOOD[i % 3], 0, 0, -6 + i * .8, 2.6, .12, .72); for (let i = 0; i < 5; i++) for (const s of [-1.2, 1.2]) k.cyl('#7d5a3f', s, -9, -2 + i * 4.4, .13, 9.8, { n: 6 }); k.pop(); w.addDeck(x + dx * 6, z + dz * 6, 1.3, 12.4, ry, D.lake.y + .62); start.boats.push([x + dx * 15 - dz * 4, z + dz * 15 + dx * 4, ry, 'motor']); spot('fish', x + dx * 15, z + dz * 15, ry); w.piers.push([x - dx * 7, z - dz * 7, x + dx * 15, z + dz * 15]); }
     // rock arches and a sea cave under the left cliff
     const arch = (x, z, ry, r, h, t, n = 24) => { for (let i = 0; i <= n; i++) { const a = PI * i / n; for (let q = 0; q < 2; q++) { const [c, d] = at(x, z, ry, Math.cos(a) * r + (R() - .5) * t * .4, (R() - .5) * t * .9); rockAt(k, c, Math.sin(a) * h - 1.5, d, t * (.85 + .3 * Math.abs(Math.cos(a))), pick(['#c39d80', '#b58f74', '#cfae8f', '#a98a76'])); } } for (const s of [-1, 1]) { const [c, d] = at(x, z, ry, s * r, 0); for (let q = 0; q < 5; q++) rockAt(k, c + (R() - .5) * t, -4 + R() * 3, d + (R() - .5) * t, t * 1.1, '#a98a76'); w.addPole(c, d, t * .95, -20, h * .5); } };
@@ -190,6 +461,59 @@ export function buildPlaces(U, scene) {
       const ry = Math.atan2(-ux, -uz), rx = a[0] - ux * 8.4, rz = a[1] - uz * 8.4, y0 = Y(a[0] - ux * 13.4, a[1] - uz * 13.4); for (let i = 0; i < 24; i++) { const t = (i + .5) / 24, d = 3.4 + t * 10; k.box(WOOD[i % 3], a[0] - ux * d, w.lerp(ya, y0, t) - .1, a[1] - uz * d, 1.6, .1, .38, { r: [0, ry, 0] }); } w.addDeck(rx, rz, .85, 5.1, ry, ya, y0); spot('hike', rx - ux * 7, rz - uz * 7, 0); }
     out(k); }
   country();
+  // Later barns and hay bales can displace earlier wall segments.
+  const walls = w.stones.filter(([x, z]) => w.isFree(x, z, 1.4));
+  w.stones.length = 0;
+  for (const stone of walls) {
+    w.stones.push(stone);
+    w.reserve(stone[0], stone[1], 1.4, 0);
+  }
+  // Roadside shelters face the carriageway. Only use level, unoccupied verges.
+  {
+    const k = new Kit(), stops = [];
+    for (const { t, p, w: half } of D.lines) {
+      if (t !== 'road') continue;
+      for (let i = 8; i < p.length - 4; i += 8) {
+        const yaw = Math.atan2(p[i + 2] - p[i], p[i + 3] - p[i + 1]);
+        const side = i % 16 ? 1 : -1;
+        const [x, z] = at(p[i], p[i + 1], yaw, side * (half + 10), 0);
+        const ry = yaw - side * PI / 2;
+        if (!w.clearOfRoads(x, z, 4) || !w.isFree(x, z, 6) || w.riverDist(x, z) < 30 ||
+            w.inLake(x, z) || w.matAt(x, z) === w.FARM || Y(x, z) < 3 ||
+            stops.some(([a, b]) => Math.hypot(a - x, b - z) < 370) ||
+            w.wishes.some(([, a, b]) => Math.hypot(a - x, b - z) < 5)) continue;
+        const corners = [-1, 1].flatMap(a => [-1, 1].map(b => Y(...at(x, z, ry, a * 2.5, b * 1.6))));
+        if (Math.max(...corners) - Math.min(...corners) > .55) continue;
+        const y = Math.max(...corners, Y(x, z)) + .07;
+        stops.push([x, z]);
+        w.reserve(x, z, 4);
+        k.push(x, y, z, ry);
+        k.box(STONE, 0, -.85, 0, 5, .85, 3.2);
+        deck(x, z, ry, 0, 0, 2.5, 1.6, y);
+        for (const a of [-2.15, 2.15]) {
+          for (const b of [-1.2, 1.2]) {
+            k.box(WOOD[1], a, 0, b, .18, 2.7, .18);
+            solid(x, z, ry, a, b, .09, .09, y, y + 2.7);
+          }
+          k.box(WOOD[0], a, 2.52, 0, .22, .18, 2.7);
+        }
+        roof(k, 0, 2.7, 0, 4.7, 2.9, .8, { c: TILE[stops.length % TILE.length], wall: WOOD[1] });
+        for (let n = 0; n < 5; n++) k.box(WOOD[n % 3], 0, .18 + n * .26, -1.2, 4.2, .22, .09);
+        bench(k, -.75, 0, -.55, 0);
+        spot('sit', ...at(x, z, ry, -.75, -.55), ry);
+        k.box(WOOD[1], 1.15, 1.12, -1.14, 1.25, 1, .1);
+        k.box('#f5e3b5', 1.15, 1.19, -1.08, 1.1, .86, .04);
+        for (let n = 0; n < 4; n++) k.box(DARK, 1.1, 1.32 + n * .16, -1.05, .58 + n * .08, .04, .02);
+        k.cyl(DARK, 0, 2.46, 0, .16, .24, { n: 8 });
+        k.add(orb(8), '#ffe6ad', 0, 2.41, 0, .14, .14, .14, { g: 1.5 });
+        k.pop();
+      }
+    }
+    out(k);
+  }
   start.bikes.push([...map(838, 581), 1], [...map(560, 452), 2]);
-  return { group, homes, spots, start, lamps: lampsAt, update(dt, t) { for (const [m, a, v] of spin) a === 'wave' ? m.rotation.y = .5 + Math.sin(t * 1.7) * .25 : m.rotation[a] += v * dt; } };
+  // a cart whose spot ended up against a wall moves to the nearest clear ground
+  const tight = (x, z) => w.near(x, z, 2.6) || w.collide({ x, z, y: Y(x, z) + .1 }, 1.3, 1.6);
+  for (const c of start.cars) if (w.collide({ x: c[0], z: c[1], y: Y(c[0], c[1]) + .1 }, 1.3, 1.6)) search: for (let r = 2; r < 24; r += 1.5) for (let i = 0; i < 16; i++) { const x = c[0] + Math.sin(i * PI / 8) * r, z = c[1] + Math.cos(i * PI / 8) * r; if (!tight(x, z) && Math.abs(Y(x + 2, z) - Y(x - 2, z)) + Math.abs(Y(x, z + 2) - Y(x, z - 2)) < 1.2) { c[0] = x; c[1] = z; break search; } }
+  return { group, homes, spots, civic: life.made, start, lamps: lampsAt, update(dt, t) { for (const [m, a, v] of spin) a === 'wave' ? m.rotation.y = .5 + Math.sin(t * 1.7) * .25 : m.rotation[a] += v * dt; } };
 }

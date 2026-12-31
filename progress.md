@@ -1,0 +1,6 @@
+Original prompt: yes and the center feels cramded. Like remake the layout
+Opened the fountain promenade, grouped edge seating and terraces, simplified paving.
+Main village rebuilt as three residential clusters, 17 homes, a clock tower hotel and stone paths. Verified in Chrome and drove all nine parked carts forward.
+Superseded the tall lodge design with 27 single-storey cottages, signed shops and 27 local residents. Kept the separate village market and cleared stalls in front of shop doors.
+Removed all 56 perimeter bollards, kept walkOnly checks and signs. Verified live build with 43 compact cottages and all five amenities.
+Big centre: square radius 40 (SQUARE_R), ring of shops, ring street, south and west lanes, about 90 cottages. No lake, no resort theme.

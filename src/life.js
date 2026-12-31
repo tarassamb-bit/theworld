@@ -6,10 +6,131 @@ import { Kit, mesh, paint, cyl, ball, orb, slab, ring, cone, dome, box, lathe } 
 const { heightAt: Y, D } = w, PI = Math.PI, DARK = '#3b3947';
 
 // ---------------------------------------------------------- vehicles
-export function makeCar(U, c = '#e2725b') {
-  const g = new THREE.Group(), k = new Kit(); k.add(slab(1.9, 3.9, .7, .62, .14), c, 0, .42, 0, 1, 1, 1, { dark: .25 }); k.add(slab(1.94, 3.94, .7, .14, .05), '#fffaf0', 0, .5, 0); for (const [x, z] of [[-.78, -.45], [.78, -.45], [-.78, .75], [.78, .75]]) k.beam('#fffaf0', [x, 1, z], [x * .92, 2, z * .75], .045); k.add(slab(1.75, 1.9, .5, .14, .05), '#fffaf0', 0, 1.96, -.02); k.add(box(), '#27406f', 0, 2.12, -.02, 1.3, .04, 1.4);
-  k.add(box(), '#bfe6ee', 0, 1.38, .9, 1.5, .62, .04, { r: [-.42, 0, 0] }); for (const x of [-.4, .4]) { k.add(slab(.62, .6, .15, .2, .05), '#c99a66', x, .92, -.25); k.add(slab(.62, .18, .08, .65, .05), '#c99a66', x, 1, -.6); } k.add(ring(.12, 14), DARK, .4, 1.3, .45, .19, .19, .19, { r: [-.5, 0, 0] }); for (const x of [-.62, .62]) { k.add(orb(10), '#fff3c4', x, .8, 1.93, .16, .16, .07, { g: 1.6 }); k.add(slab(.34, .08, .03, .12, .02), '#ff5a4a', x, .74, -1.95, 1, 1, 1, { g: 1.4 }); } k.add(slab(1.3, .8, .2, .3, .05), '#b98552', 0, 1.02, -1.4); k.add(ball(1), '#e9dcc0', .2, 1.35, -1.4, .3, .22, .22);
-  const wh = [], q = new Kit(); q.add(cyl(16), DARK, 0, 0, 0, .43, .3, .43, { r: [0, 0, PI / 2] }); q.add(cyl(10), '#fffaf0', 0, 0, 0, .23, .33, .23, { r: [0, 0, PI / 2] }); for (let i = 0; i < 5; i++) q.add(box(), c, 0, Math.sin(i * 1.257) * .13, Math.cos(i * 1.257) * .13, .345, .07, .07); g.add(mesh(k, U)); for (const [x, z] of [[-.9, 1.2], [.9, 1.2], [-.9, -1.2], [.9, -1.2]]) { const m = mesh(q, U), p = new THREE.Group(); p.position.set(x, .43, z); p.add(m); g.add(p); wh.push(p); } return { type: 'car', g, wheels: wh, seat: [.4, .28, -.2], r: 1.35, len: 1.5 };
+const windshield = new THREE.PlaneGeometry(1.43, 1.02);
+const windshieldMaterial = new THREE.MeshPhongMaterial({
+  color: '#bfe6ee', transparent: true, opacity: .27, depthWrite: false, side: THREE.DoubleSide, shininess: 85
+});
+const exhaustCone = new THREE.ConeGeometry(1, 1, 12);
+const exhaustGlow = new THREE.MeshBasicMaterial({
+  color: '#60dfff', transparent: true, opacity: .74, blending: THREE.AdditiveBlending, depthWrite: false
+});
+const exhaustCore = new THREE.MeshBasicMaterial({ color: '#fff2bb' });
+export function makeCar(U, c = '#e2725b', fast = false) {
+  const g = new THREE.Group(), k = new Kit(), CREAM = '#fffaf0', TAN = '#c99a66', TRIM = '#d9b183';
+  // chassis, axles and body tub
+  k.add(slab(1.46, 3.5, .2, .28, .05), DARK, 0, .24, 0);
+  for (const z of [1.2, -1.2]) k.beam(DARK, [-.74, .43, z], [.74, .43, z], .05);
+  k.add(ball(1), DARK, 0, .43, -1.2, .14, .14, .17);
+  k.add(slab(1.72, 3.5, .42, .34, .1), c, 0, .5, 0, 1, 1, 1, { dark: .22 });
+  k.add(slab(1.76, 3.54, .44, .08, .03), CREAM, 0, .54, 0);
+  for (const x of [-.88, .88]) for (const z of [1.2, -1.2]) k.add(slab(.32, 1.02, .22, .1, .04), c, x, .84, z, 1, 1, 1, { dark: .15 });
+  // front hood, nose, bumper, grille and lights
+  k.add(slab(1.5, 1.15, .32, .16, .05), c, 0, .82, 1.25, 1, 1, 1, { r: [.12, 0, 0], dark: .12 });
+  k.add(slab(1.3, .78, .24, .035, .02), CREAM, 0, .975, 1.25, 1, 1, 1, { r: [.12, 0, 0] });
+  k.add(slab(1.58, .32, .18, .3, .08), c, 0, .62, 1.76, 1, 1, 1, { dark: .1 });
+  k.add(slab(1.6, .22, .1, .18, .06), CREAM, 0, .44, 1.83);
+  k.add(slab(1.28, .04, .02, .06, .02), DARK, 0, .52, 1.925);
+  k.add(box(), DARK, 0, .74, 1.922, .56, .14, .04);
+  for (const y of [.745, .775, .805]) k.add(box(), CREAM, 0, y, 1.93, .44, .02, .04);
+  k.add(orb(8), CREAM, 0, .855, 1.915, .05, .05, .025);
+  for (const x of [-.6, .6]) { k.add(orb(10), CREAM, x, .82, 1.895, .19, .19, .06); k.add(orb(10), '#fff3c4', x, .82, 1.92, .145, .145, .07, { g: 1.6 }); k.add(orb(8), '#ffb03c', x * 1.22, .63, 1.905, .055, .045, .035); }
+  // rear body, bumper, tail lights and plate
+  k.add(slab(1.58, .32, .18, .3, .08), c, 0, .62, -1.76, 1, 1, 1, { dark: .1 });
+  k.add(slab(1.6, .22, .1, .18, .06), CREAM, 0, .44, -1.83);
+  for (const x of [-.6, .6]) { k.add(box(), CREAM, x, .72, -1.915, .34, .14, .04); k.add(box(), '#ff5a4a', x, .74, -1.925, .28, .1, .04, { g: 1.4 }); }
+  k.add(box(), '#e9dcc0', 0, .49, -1.945, .32, .1, .02);
+  // dashboard and controls
+  k.add(slab(1.34, .34, .14, .2, .06), CREAM, 0, .84, .68);
+  k.add(slab(1.28, .28, .1, .05, .02), DARK, 0, 1.03, .68);
+  k.add(slab(.36, .2, .06, .03, .015), DARK, .38, 1.115, .64, 1, 1, 1, { r: [-1.05, 0, 0] });
+  k.add(ring(.14, 12), CREAM, .32, 1.133, .651, .07, .07, .07, { r: [-2.62, 0, 0] });
+  k.beam(DARK, [.32, 1.133, .654], [.34, 1.172, .675], .009);
+  k.add(orb(8), '#8fe0a0', .45, 1.14, .666, .022, .022, .012); k.add(orb(8), '#ff5a4a', .51, 1.14, .666, .022, .022, .012);
+  for (const x of [-.48, -.3]) { k.add(cyl(10, .85), DARK, x, 1.06, .64, .068, .09, .068); k.add(ring(.14, 10), CREAM, x, 1.15, .64, .072, .072, .072, { r: [PI / 2, 0, 0] }); }
+  k.add(box(), DARK, -.42, 1.0, .507, .14, .03, .02);
+  k.beam(DARK, [.63, .9, .62], [.63, 1.12, .54], .022); k.add(orb(8), CREAM, .63, 1.14, .535, .05, .05, .05);
+  k.add(orb(8), DARK, -.1, .9, .52, .035, .035, .035); k.beam(DARK, [-.1, .9, .52], [-.1, 1.02, .44], .018);
+  k.beam(DARK, [-.28, 1.08, .765], [.08, 1.27, .7], .012);
+  // steering column and wheel
+  k.beam(DARK, [.38, .84, .68], [.38, 1.22, .46], .045);
+  k.add(cyl(10), DARK, .38, 1.238, .45, .065, .07, .065, { r: [-.524, 0, 0] });
+  k.add(cyl(10), CREAM, .38, 1.238, .45, .03, .082, .03, { r: [-.524, 0, 0] });
+  k.add(ring(.12, 16), DARK, .38, 1.238, .45, .2, .2, .2, { r: [-2.096, 0, 0] });
+  for (const [a, b, d] of [[.38, 1.333, .614], [.215, 1.19, .368], [.545, 1.19, .368]]) k.beam(DARK, [.38, 1.238, .45], [a, b, d], .024);
+  // windshield, roof posts, mirrors
+  for (const s of [-1, 1]) k.beam(CREAM, [s * .72, 1.0, .78], [s * .73, 1.99, .54], .045);
+  k.beam(CREAM, [-.73, 1.99, .54], [.73, 1.99, .54], .04);
+  k.beam(CREAM, [-.72, 1.01, .78], [.72, 1.01, .78], .045);
+  for (const s of [-1, 1]) { k.beam(DARK, [s * .73, 1.5, .665], [s * .89, 1.52, .67], .02); k.add(slab(.06, .12, .03, .16, .03), CREAM, s * .93, 1.44, .675); k.add(box(), '#bfe6ee', s * .93, 1.47, .611, .046, .1, .015); }
+  k.add(slab(1.68, 2.5, .48, .15, .05), CREAM, 0, 1.97, -.17);
+  k.add(slab(1.2, 1.44, .14, .035, .015), '#27406f', 0, 2.12, -.17);
+  for (const s of [-1, 1]) k.beam(CREAM, [s * .75, .84, -1.28], [s * .73, 1.98, -1.28], .05);
+  // side grab rails
+  for (const s of [-1, 1]) { k.beam(DARK, [s * .8, .86, -.86], [s * .8, 1.15, -.86], .028); k.beam(DARK, [s * .8, .86, .2], [s * .8, 1.15, .2], .028); k.beam(CREAM, [s * .8, 1.15, -.86], [s * .8, 1.15, .2], .034); }
+  // front bucket seats with stitched panels and rolled tops
+  for (const x of [-.38, .38]) {
+    k.add(slab(.6, .56, .12, .14, .04), DARK, x, .75, .05);
+    k.add(slab(.64, .64, .16, .22, .07), TAN, x, .82, .06);
+    k.add(box(), TRIM, x, 1.032, .08, .34, .03, .46);
+    k.add(slab(.64, .18, .14, .66, .07), TAN, x, .98, -.29, 1, 1, 1, { r: [-.15, 0, 0] });
+    k.add(box(), TRIM, x, 1.053, -.226, .34, .48, .035, { r: [-.15, 0, 0] });
+    k.beam(TAN, [x - .29, 1.63, -.38], [x + .29, 1.63, -.38], .06, { n: 8 });
+  }
+  // rear-facing bench seat
+  k.add(slab(1.2, .5, .12, .12, .04), DARK, 0, .8, -1.2);
+  k.add(slab(1.36, .58, .16, .2, .07), TAN, 0, .9, -1.2);
+  k.add(box(), TRIM, 0, 1.088, -1.2, .9, .03, .42);
+  k.add(slab(1.36, .16, .12, .64, .06), TAN, 0, 1.0, -.9, 1, 1, 1, { r: [.15, 0, 0] });
+  k.add(box(), TRIM, 0, 1.07, -.975, .9, .5, .035, { r: [.15, 0, 0] });
+  k.beam(TAN, [-.66, 1.63, -.805], [.66, 1.63, -.805], .058, { n: 8 });
+  // cooler and golf bag on the rear deck
+  k.add(box(), TAN, -.34, .92, -1.66, .42, .28, .27);
+  k.add(box(), CREAM, -.34, 1.2, -1.66, .45, .05, .3);
+  k.add(box(), DARK, -.34, 1.25, -1.66, .3, .025, .18);
+  k.beam(TAN, [.28, .92, -1.64], [.24, 1.62, -1.72], .11, { n: 10 });
+  k.beam(CREAM, [.28, 1.42, -1.68], [.24, 1.63, -1.72], .118, { n: 10 });
+  for (const [X, col, h] of [[.2, '#dfe5ea', 1.9], [.28, DARK, 1.86], [.36, '#dfe5ea', 1.92]]) {
+    const a = [X * .85, 1.58, -1.715], b = [X, h, -1.78];
+    k.beam(DARK, a, b, .014);
+    k.add(orb(8), col === DARK ? CREAM : col, b[0], b[1], b[2], .05, .035, .035);
+  }
+  const exhaust = [];
+  if (fast) {
+    const along = { r: [PI / 2, 0, 0] };
+    for (const x of [-1.03, 1.03]) {
+      k.beam(DARK, [x * .71, .66, -1.37], [x, .93, -1.37], .06);
+      k.add(cyl(14, .72), '#7d8c99', x, 1.04, -1.38, .24, 1.02, .24, along);
+      k.add(cyl(14), c, x, 1.04, -1.27, .25, .48, .25, along);
+      k.add(cyl(14), DARK, x, 1.04, -1.89, .245, .24, .245, along);
+      k.add(ring(.19, 16), '#65defa', x, 1.04, -2.02, .165, .165, .16, { g: 1.35 });
+      const plume = new THREE.Group();
+      plume.position.set(x, 1.04, -2.03);
+      for (const [material, radius, length] of [[exhaustGlow, .145, 1], [exhaustCore, .08, .55]]) {
+        const flame = new THREE.Mesh(exhaustCone, material);
+        flame.rotation.x = -PI / 2;
+        flame.position.z = -length / 2;
+        flame.scale.set(radius, length, radius);
+        plume.add(flame);
+      }
+      plume.visible = false;
+      exhaust.push(plume);
+      g.add(plume);
+    }
+  }
+  // wheels: 4 groups, first two steer, child mesh spins around x
+  const wh = [], q = new Kit();
+  q.add(cyl(16), DARK, 0, 0, 0, .43, .3, .43, { r: [0, 0, PI / 2] });
+  q.add(cyl(16), '#2c2a33', 0, 0, 0, .399, .32, .399, { r: [0, 0, PI / 2] });
+  q.add(cyl(12), CREAM, 0, 0, 0, .25, .33, .25, { r: [0, 0, PI / 2] });
+  q.add(cyl(10), c, 0, 0, 0, .125, .35, .125, { r: [0, 0, PI / 2] });
+  for (let i = 0; i < 5; i++) for (const s of [-1, 1]) q.add(box(), DARK, s * .172, Math.sin(i * 1.257) * .178, Math.cos(i * 1.257) * .178, .02, .04, .04);
+  g.add(mesh(k, U));
+  const glass = new THREE.Mesh(windshield, windshieldMaterial);
+  glass.position.set(0, 1.495, .66);
+  glass.rotation.x = -.24;
+  g.add(glass);
+  for (const [x, z] of [[-.88, 1.2], [.88, 1.2], [-.88, -1.2], [.88, -1.2]]) { const m = mesh(q, U), p = new THREE.Group(); p.position.set(x, .43, z); p.add(m); g.add(p); wh.push(p); }
+  return { type: 'car', g, fast, wheels: wh, exhaust, seat: [.38, .28, -.04], r: 1.35, len: 1.5 };
 }
 function bikeKit(c) { const k = new Kit(); for (const z of [-.55, .55]) { k.add(ring(.09, 22), DARK, 0, .36, z, .33, .33, .33, { r: [0, PI / 2, 0] }); for (let i = 0; i < 4; i++) k.add(box(), '#dfe5ea', 0, .36, z, .012, .64, .012, { r: [i * .785, 0, 0] }); } const f = (a, b, r = .028) => k.beam(c, a, b, r); f([0, .36, -.55], [0, .72, -.2]); f([0, .36, -.55], [0, .33, -.02]); f([0, .33, -.02], [0, .72, -.2]); f([0, .33, -.02], [0, .78, .38]); f([0, .7, -.2], [0, .82, .36]); f([0, .36, .55], [0, 1, .33]); k.beam(DARK, [-.26, 1.02, .28], [.26, 1.02, .28], .024); f([0, .7, -.2], [0, .88, -.25]); k.add(slab(.17, .28, .06, .07, .02), '#7a5638', 0, .87, -.26); k.add(slab(.34, .26, .05, .22, .03), '#c99a66', 0, .84, .52); k.add(orb(8), '#fff3c4', 0, .84, .68, .05, .05, .04, { g: 1.6 }); return k; }
 export function makeBike(U, c = '#4f9d8f') { const g = new THREE.Group(); g.add(mesh(bikeKit(c), U)); return { type: 'bike', g, wheels: [], seat: [0, .02, -.16], r: .45, len: .55 }; }
@@ -25,7 +146,8 @@ const nodes = [], NG = 12, nh = new Map(), nk = (x, z) => Math.floor(x / NG) * 7
 function addNode(x, z, line) { const n = { x, z, a: [], line, i: nodes.length }; nodes.push(n); const k = nk(x, z); nh.has(k) ? nh.get(k).push(n) : nh.set(k, [n]); return n; }
 const link = (a, b) => { const d = Math.hypot(a.x - b.x, a.z - b.z); a.a.push([b, d]); b.a.push([a, d]); };
 export function buildPaths(avoid) {
-  D.lines.forEach((l, li) => { let p = null; for (let i = 0; i < l.p.length; i += 2) { let x = l.p[i], z = l.p[i + 1]; for (const [a, b, r] of avoid) { const d = Math.hypot(x - a, z - b) || 1; if (d < r) { x = a + (x - a) / d * r; z = b + (z - b) / d * r; } } const n = addNode(x, z, li); if (p) link(p, n); p = n; } });
+  D.lines.forEach((l, li) => { let p = null; for (let i = 0; i < l.p.length; i += 2) { let x = l.p[i], z = l.p[i + 1]; if (w.rounds.some(([a, b]) => Math.hypot(x - a, z - b) < w.ROUND.mid)) { p = null; continue; } for (const [a, b, r] of avoid) { const d = Math.hypot(x - a, z - b) || 1; if (d < r) { x = a + (x - a) / d * r; z = b + (z - b) / d * r; } } const n = addNode(x, z, li); if (p) link(p, n); p = n; } });
+  w.rounds.forEach(([x, z], i) => { const n = 18, o = []; for (let j = 0; j < n; j++) { const a = j / n * 2 * PI; o.push(addNode(x + Math.sin(a) * w.ROUND.mid, z + Math.cos(a) * w.ROUND.mid, 950 + i)); if (j) link(o[j - 1], o[j]); } link(o[n - 1], o[0]); });
   for (const n of nodes) { const best = new Map(); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const m of nh.get(nk(n.x + i * NG, n.z + j * NG)) || []) if (m.line < n.line) { const d = Math.hypot(m.x - n.x, m.z - n.z); if (d < 9 && d < (best.get(m.line)?.[1] ?? 99)) best.set(m.line, [m, d]); } for (const [m] of best.values()) link(n, m); }
   const seen = new Set(), walk = n => { const g = [n], q = [n]; seen.add(n); while (q.length) for (const [m] of q.pop().a) if (!seen.has(m)) { seen.add(m); g.push(m); q.push(m); } return g; }, parts = [];
   for (const n of nodes) if (!seen.has(n)) parts.push(walk(n)); parts.sort((a, b) => b.length - a.length);      // paths that touch nothing are joined to the rest
@@ -50,9 +172,19 @@ const SAY = {
   night: ['Late night? The lighthouse looks beautiful now.', 'I am heading home. Good night.'], morning: ['Good morning! The bay is so quiet right now.', 'Morning. Coffee first, then work.'], rest: ['Work is done. Time to relax.', 'I love sitting here in the evening.', 'Going for a swim later. Want to join?'] };
 const TALK = [['Did you see the balloon this morning?', 'Yes! Right over the lake.'], ['Coffee?', 'Always.'], ['The match was wild today.', 'We only lost by one!'], ['I saw a deer by the tree houses.', 'Shh, do not scare it.'], ['Are you coming to the bonfire?', 'I am bringing the guitar.'], ['The view from the summit is unreal.', 'Take me with you next time.'], ['My tomatoes are finally red.', 'Then I am coming for dinner.'], ['Race you to the beach.', 'You always win.'], ['New clouds over the mountain.', 'Rain? Never. Not here.'], ['The bay is like glass today.', 'Perfect for the boats.'], ['Who took my hat?', 'It looks better on me.'], ['Fireworks tonight.', 'I will save you a seat.']];
 const YELL = { match: ['Pass!', 'Here, here!', 'Shoot!', 'Mine!', 'Nice one!'], cheer: ['Goooal!', 'Yes!', 'What a shot!'], party: ['I love this song!', 'One more!', 'Dance with me!', 'What a night.', 'Look up!'], yoga: ['Breathe in...', 'And hold...', 'My legs are shaking.'], lunch: ['Pass the bread, please.', 'Who cooked this? Amazing.', 'Cheers!', 'More olives?'], kites: ['Look how high it is!', 'Good wind today.', 'Do not let go!'] };
-export function makeLife(U, P, crowd, scene, show) {
-  const R = w.rng(31), pick = a => a[R() * a.length | 0], S = P.spots, list = [], H = P.homes, bikes = new THREE.InstancedMesh(bikeKit('#e2725b').build(), paint(U), 31); bikes.frustumCulled = false; bikes.castShadow = true; scene.add(bikes);
-  const c0 = S.count[0], c1 = c0 + S.count[1], jobs = [...'shop shop cafe cafe harbor harbor harbor build build build farm farm free free free free free free'.split(' ').map(j => [j, 0, c0]), ...'power power farm farm free free free free'.split(' ').map(j => [j, c0, c1]), ...'mine mine mine farm'.split(' ').map(j => [j, c1, H.length])];
+export function residentJobs(places) {
+  const [main,east] = places.spots.count;
+  const local = 'shop shop cafe cafe harbor harbor harbor build build build farm farm free free free free free free'.split(' ');
+  while (local.length < main) local.push(local.length % 3 ? 'free' : 'shop');
+  return [
+    ...local.map(job => [job,0,main]),
+    ...'power power farm farm free free free free'.split(' ').map(job => [job,main,main+east]),
+    ...'mine mine mine farm'.split(' ').map(job => [job,main+east,places.homes.length])
+  ];
+}
+
+export function makeLife(U, P, crowd, scene, show, jobs) {
+  const R = w.rng(31), pick = a => a[R() * a.length | 0], S = P.spots, list = [], H = P.homes, bikes = new THREE.InstancedMesh(bikeKit('#e2725b').build(), paint(U), jobs.length + 1); bikes.frustumCulled = false; bikes.castShadow = true; scene.add(bikes);
   const used = {}; jobs.forEach(([job, a, b], i) => {
     const h = H[a + (used[a] = (used[a] ?? -1) + 1) % Math.max(1, b - a)] || H[0], work = S[job], female = i % 2; crowd.look(i + 1, pick(['#f6cfae', '#e8b48c', '#c98d63', '#a56b45', '#7d4d31', '#fbdcc4']), pick(['#e2725b', '#4f9d8f', '#f2b84b', '#5b86b8', '#c9606f', '#fffaf0', '#7a9e57', '#9b7cc8']), pick(['#4a5a78', '#7a6048', '#3f4a52', '#8a7a62', '#5a4a6a']), pick(['#2b2024', '#5a3825', '#8a5a34', '#d9a657', '#b8462f', '#d8d2cc']), job === 'farm' ? 4 : female ? pick([2, 2, 3]) : pick([1, 1, 4]));
     list.push({ i: i + 1, name: NAMES[i], job, title: JOB[job], h, work: work ? work[(used[job] = (used[job] ?? -1) + 1) % work.length] : null, x: h.x, z: h.z, y: 0, ry: 0, ph: R() * 6, path: null, state: '', off: R(), size: .93 + R() * .12, said: 0, main: a === 0 });
@@ -69,26 +201,64 @@ export function makeLife(U, P, crowd, scene, show) {
   const gulls = new THREE.InstancedMesh(gk.build('part'), gm, 34); gulls.frustumCulled = false; scene.add(gulls); const gp = [...Array(34)].map((_, i) => { const c = i < 14 ? w.map(560, 330) : i < 24 ? w.map(1090, 210) : w.map(570, 730); return { x: c[0], z: c[1], r: 25 + R() * 120, h: 14 + R() * 38, v: (.07 + R() * .1) * (R() < .5 ? 1 : -1), a: R() * 6 }; });
   const dk = new Kit(); dk.add(lathe([[0, -1.2], [.1, -1], [.3, -.3], [.33, .2], [.24, .8], [.09, 1.15], [.05, 1.4], [0, 1.42]], 12), '#6f8fae', 0, 0, 0, 1, 1, 1, { r: [PI / 2, 0, 0] }); dk.add(cone(4), '#5d7c9c', 0, .42, -.1, .06, .4, .24, { r: [-.5, 0, 0] }); dk.add(box(), '#5d7c9c', 0, 0, -1.25, .8, .05, .28); for (const s of [-1, 1]) dk.add(box(), '#5d7c9c', s * .36, -.12, .35, .4, .04, .18, { r: [0, s * .5, -s * .5] }); const dol = [0, 1, 2, 3].map(i => { const m = mesh(dk, U); scene.add(m); return { m, i }; });
   // two buggies that drive around by themselves
-  const road = D.lines[0].p, traffic = [['#f2b84b', .1, 1], ['#5b86b8', .7, -1]].map(([c, a, d]) => { const v = makeCar(U, c); scene.add(v.g); return { v, s: a * (road.length / 2 - 2), d }; });
+  const loop = roadLoop(D.lines[0].p);
+  const traffic = [['#f2b84b', .1], ['#5b86b8', .7]].map(([c, a]) => { const v = makeCar(U, c); scene.add(v.g); return { v, s: a * loop.length }; });
   return { list, traffic, job: JOB, say(p, hr) { const pool = hr > 20 || hr < 5.5 ? SAY.night : p.state === 'garden' && hr < 9 ? SAY.morning : p.state === 'fun' ? SAY.rest : SAY[p.job]; return pool[p.said++ % pool.length]; },
     update(dt, t, hr, me, eye = me) {
       chat(dt, eye); let nb = 0; for (const p of list) { if (p.bub > 0) p.bub -= dt; if (p.wait > 0) p.wait -= dt;
         const s = plan(p, hr); if (s !== p.state) { p.state = s; const g = p.goal = goal(p, s, hr); if (first) { p.x = g.x; p.z = g.z; p.path = null; } else { const r = route(p.x, p.z, g.x, g.z); p.path = r.p; p.k = 0; p.fast = r.len > 170; } }
         let act = p.goal.act, look = 0, sp = 0; const dm = Math.hypot(me.x - p.x, me.z - p.z);
         if (p.talk > 0) { p.talk -= dt; act = 'talk'; p.ry = turn(p.ry, Math.atan2(me.x - p.x, me.z - p.z), dt * 6); }
-        else if (p.path) { const q = p.path[p.k], dx = q[0] - p.x, dz = q[1] - p.z, d = Math.hypot(dx, dz), last = p.k === p.path.length - 1; sp = p.fast ? 9 : 2.3; { const e = Math.hypot(eye.x - p.x, eye.z - p.z); if (e > 170) sp *= p.fast ? 7 : 5; } if (d < (last ? .3 : 2.2)) { if (last) p.path = null; else p.k++; } else { const m = Math.min(d, sp * dt); p.x += dx / d * m; p.z += dz / d * m; p.ry = turn(p.ry, Math.atan2(dx, dz), dt * 5); if (Math.hypot(eye.x - p.x, eye.z - p.z) < 300) { pos.x = p.x; pos.z = p.z; pos.y = p.y + .2; w.collide(pos, .35); p.x = pos.x; p.z = pos.z; } } act = p.fast ? 'bike' : 'walk'; p.ph += dt * sp * (p.fast ? .9 : 2.9); }
+        else if (p.path) { const q = p.path[p.k], dx = q[0] - p.x, dz = q[1] - p.z, d = Math.hypot(dx, dz), last = p.k === p.path.length - 1, wheels = p.fast && !w.walkOnly(p.x, p.z); sp = wheels ? 9 : 2.3; { const e = Math.hypot(eye.x - p.x, eye.z - p.z); if (e > 170) sp *= wheels ? 7 : 5; } if (d < (last ? .3 : 2.2)) { if (last) p.path = null; else p.k++; } else { const m = Math.min(d, sp * dt); p.x += dx / d * m; p.z += dz / d * m; p.ry = turn(p.ry, Math.atan2(dx, dz), dt * 5); if (Math.hypot(eye.x - p.x, eye.z - p.z) < 300) { pos.x = p.x; pos.z = p.z; pos.y = p.y + .2; w.collide(pos, .35); p.x = pos.x; p.z = pos.z; } } act = wheels ? 'bike' : 'walk'; p.ph += dt * sp * (wheels ? .9 : 2.9); }
         else if (p.goal.live) { const q = p.goal.live(), dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); act = q.act; if (q.slide) { const m = Math.min(1, dt * 3); p.x += dx * m; p.z += dz * m; p.ry = turn(p.ry, q.ry, dt * 5); } else if (d > (p.mv ? .25 : 1)) { p.mv = 1; const m = Math.min(d, (d > 6 ? 7.5 : q.sp) * dt); p.x += dx / d * m; p.z += dz / d * m; p.ry = turn(p.ry, Math.atan2(dx, dz), dt * 8); act = d > 1.2 || q.sp > 4 ? 'run' : 'walk'; sp = q.sp; p.ph += dt * (4 + sp * 1.2); } else { p.mv = 0; p.ry = turn(p.ry, q.ry, dt * 7); } }
         else { p.ry = turn(p.ry, p.goal.ry, dt * 4); if (dm < 5 && act === 'idle') { act = dm < 3.5 ? 'wave' : 'idle'; p.ry = turn(p.ry, Math.atan2(me.x - p.x, me.z - p.z), dt * 5); } }
-        p.y = w.groundAt(p.x, p.z, (first ? 1e9 : p.y + .6)); const wl = w.waterAt(p.x, p.z); if (wl - p.y > 1.1) { p.y = wl - 1.18; if (act !== 'sit') act = 'swim'; } p.hidden = s === 'home' && !p.path; p.doing = p.talk > 0 ? 'Talking to you' : p.path ? (p.fast ? 'Cycling' : 'Walking') + (p.goal.ev ? ' to the ' + p.goal.ev.name.toLowerCase() : s === 'work' ? ' to work' : s === 'home' || s === 'garden' ? ' home' : '') : p.goal.ev ? (act === 'watch' || act === 'cheer' && p.goal.pl === undefined ? 'Watching the match' : act === 'guitar' ? 'Playing the guitar' : act === 'dance' ? 'Dancing by the fire' : p.goal.ev.doing) : p.hidden ? 'Asleep' : s === 'work' ? DOES[p.job] : s === 'garden' ? 'In the garden' : p.goal.k ? FUN[p.goal.k] : 'Looking around'; p.act = act; crowd.pose(p.i, act, p.ph, 1, t, look); const bk = act === 'bike'; crowd.place(p.i, p.x, p.y + (act === 'sit' || act === 'eat' ? .02 : 0), p.z, p.ry, p.hidden ? 0 : p.size); if (bk) { Eu.set(0, p.ry, 0); M.compose(V.set(p.x, p.y, p.z), Q.setFromEuler(Eu), O.set(1, 1, 1)); bikes.setMatrixAt(nb++, M); }
+        p.y = w.groundAt(p.x, p.z, (first ? 1e9 : p.y + .6)); const wl = w.waterAt(p.x, p.z); if (wl - p.y > 1.1) { p.y = wl - 1.18; if (act !== 'sit') act = 'swim'; } p.hidden = s === 'home' && !p.path; p.doing = p.talk > 0 ? 'Talking to you' : p.path ? (act === 'bike' ? 'Cycling' : 'Walking') + (p.goal.ev ? ' to the ' + p.goal.ev.name.toLowerCase() : s === 'work' ? ' to work' : s === 'home' || s === 'garden' ? ' home' : '') : p.goal.ev ? (act === 'watch' || act === 'cheer' && p.goal.pl === undefined ? 'Watching the match' : act === 'guitar' ? 'Playing the guitar' : act === 'dance' ? 'Dancing by the fire' : p.goal.ev.doing) : p.hidden ? 'Asleep' : s === 'work' ? DOES[p.job] : s === 'garden' ? 'In the garden' : p.goal.k ? FUN[p.goal.k] : 'Looking around'; p.act = act; crowd.pose(p.i, act, p.ph, 1, t, look); const bk = act === 'bike'; crowd.place(p.i, p.x, p.y + (act === 'sit' || act === 'eat' ? .02 : 0), p.z, p.ry, p.hidden ? 0 : p.size); if (bk) { Eu.set(0, p.ry, 0); M.compose(V.set(p.x, p.y, p.z), Q.setFromEuler(Eu), O.set(1, 1, 1)); bikes.setMatrixAt(nb++, M); }
       } bikes.count = nb; bikes.instanceMatrix.needsUpdate = true; first = false;
       flock.forEach((s, i) => { if ((s.t -= dt) < 0) { s.go = R() < .5 ? .7 : 0; s.t = 2 + R() * 6; if (s.go) s.to = Math.atan2(s.p.x + (R() - .5) * 15 - s.x, s.p.z + (R() - .5) * 13 - s.z); } if (s.go) { s.ry = turn(s.ry, s.to, dt * 2); const nx = s.x + Math.sin(s.ry) * s.go * dt, nz = s.z + Math.cos(s.ry) * s.go * dt; if (Math.hypot(nx - s.p.x, nz - s.p.z) < 10.5) { s.x = nx; s.z = nz; } s.ph += dt * 9; } Eu.set(s.go ? 0 : .16 * Math.max(0, Math.sin(t * .7 + i)), s.ry, 0); M.compose(V.set(s.x, Y(s.x, s.z) + Math.abs(Math.sin(s.ph)) * .06 * (s.go ? 1 : 0), s.z), Q.setFromEuler(Eu), O.setScalar(.85 + (i % 5) * .08)); sheep.setMatrixAt(i, M); }); sheep.instanceMatrix.needsUpdate = true;
       gp.forEach((g, i) => { const a = g.a + t * g.v; Eu.set(0, -a + (g.v > 0 ? PI : 0), g.v > 0 ? .3 : -.3); const x = g.x + Math.cos(a) * g.r, z = g.z + Math.sin(a) * g.r * .7; M.compose(V.set(x, Math.max(g.h, Y(x, z) + 9) + Math.sin(t * .4 + i) * 3, z), Q.setFromEuler(Eu), O.set(1.5, 1.5, 1.5)); gulls.setMatrixAt(i, M); }); gulls.instanceMatrix.needsUpdate = true;
       const [bx, bz] = w.map(545, 345); dol.forEach(({ m, i }) => { const a = t * .11 + i * .09, c = (t * .42 + i * .23) % 1, r = 78, x = bx + Math.cos(a) * r * 1.4, z = bz + Math.sin(a) * r * .5; m.position.set(x, Math.sin(c * PI * 2) * 1.7 - .8, z); m.rotation.set(-Math.cos(c * PI * 2) * .8, Math.atan2(-Math.sin(a) * 1.4, Math.cos(a) * .5), 0, 'YXZ'); });
-      for (const c of traffic) { const n = road.length / 2; const block = Math.hypot(me.x - c.v.g.position.x, me.z - c.v.g.position.z) < 7; if (!block) c.s += c.d * dt * 1.05; if (c.s > n - 3 || c.s < 2) { c.d *= -1; c.s = w.clamp(c.s, 2, n - 3); } const at = s => { const i = Math.floor(s), f = s - i; return [w.lerp(road[i * 2], road[i * 2 + 2], f), w.lerp(road[i * 2 + 1], road[i * 2 + 3], f)]; }, a = at(c.s), b = at(w.clamp(c.s + c.d * .6, 0, n - 2)), dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, x = a[0] - dz / l * 1.8, z = a[1] + dx / l * 1.8; settle(c.v, x, z, Math.atan2(dx, dz), 1e9); if (!block) for (const q of c.v.wheels) q.children[0].rotation.x += dt * 19; }
+      for (const c of traffic) { const block = Math.hypot(me.x - c.v.g.position.x, me.z - c.v.g.position.z) < 7; if (!block) c.s = (c.s + dt * 4.2) % loop.length; const at = s => { const i = Math.floor(s), f = s - i, a = loop[i % loop.length], b = loop[(i + 1) % loop.length]; return [w.lerp(a[0], b[0], f), w.lerp(a[1], b[1], f)]; }, [x, z] = at(c.s), b = at(c.s + 1.6), dx = b[0] - x, dz = b[1] - z; settle(c.v, x, z, Math.atan2(dx, dz), 1e9); if (!block) for (const q of c.v.wheels) q.children[0].rotation.x += dt * 19; }
     } };
 }
 export function turn(a, b, k) { let d = (b - a) % (2 * PI); if (d > PI) d -= 2 * PI; if (d < -PI) d += 2 * PI; return a + d * Math.min(1, k); }
 const f = new THREE.Vector3(), r = new THREE.Vector3(), u = new THREE.Vector3(), MM = new THREE.Matrix4();
-export function settle(v, x, z, ry, y) { // rest a vehicle on the ground, tilted with it
-  const s = Math.sin(ry), c = Math.cos(ry), g = (a, b) => w.groundAt(x + s * a + c * b, z + c * a - s * b, y, 1.4), l = v.len, q = v.type === 'bike' ? .01 : .85, a = g(l, 0), b = g(-l, 0), e = g(0, q), h = g(0, -q); f.set(s * 2 * l, a - b, c * 2 * l).normalize(); if (v.type === 'bike') r.set(c, 0, -s); else r.set(c * 2 * q, e - h, -s * 2 * q).normalize(); u.crossVectors(f, r).normalize(); r.crossVectors(u, f); v.g.quaternion.setFromRotationMatrix(MM.makeBasis(r, u, f)); v.g.position.set(x, Math.max((a + b) / 2, g(0, 0)), z); return a - b;
+export function vehicleGround(v, x, z, ry, y, step, center, rotation) {
+  const s = Math.sin(ry), c = Math.cos(ry), l = v.len, bike = v.type === 'bike', q = bike ? .01 : .85;
+  const g = (a, b) => w.groundAt(x + s * a + c * b, z + c * a - s * b, y, step);
+  let a = g(l, 0), b = g(-l, 0);
+  // An axle past a ledge would otherwise pitch the chassis toward the lower surface.
+  if (!bike && Math.abs(a + b - 2 * center) > .6) {
+    if (a < center && center - a > Math.abs(b - center)) a = 2 * center - b;
+    else if (b < center && center - b > Math.abs(a - center)) b = 2 * center - a;
+  }
+  const rise = a - b;
+  f.set(s * 2 * l, rise, c * 2 * l).normalize();
+  if (bike) r.set(c, 0, -s);
+  else r.set(c * 2 * q, g(0, q) - g(0, -q), -s * 2 * q).normalize();
+  u.crossVectors(f, r).normalize(); r.crossVectors(u, f);
+  rotation.setFromRotationMatrix(MM.makeBasis(r, u, f));
+  return { height: Math.max((a + b) / 2, center), rise };
+}
+export function settle(v, x, z, ry, y) {
+  const { height, rise } = vehicleGround(v, x, z, ry, y, 1.4, w.groundAt(x, z, y, 1.4), v.g.quaternion);
+  v.g.position.set(x, height, z);
+  return rise;
+}
+
+export function roadLoop(p) {
+  // each buggy keeps to the right, and goes round a roundabout with the island on its left
+  const round = (c, a, b, R = w.ROUND.mid) => { const [cx, cz] = c, from = Math.atan2(a[1] - cz, a[0] - cx); let by = from - Math.atan2(b[1] - cz, b[0] - cx); while (by < .3) by += 2 * PI; const n = Math.ceil(by * R / 2); return [...Array(n + 1)].map((_, i) => [cx + Math.cos(from - by * i / n) * R, cz + Math.sin(from - by * i / n) * R]); };
+  const lane = way => {
+    const q = []; for (let i = 0; i < p.length - 2; i += 2) for (let t = 0; t < 1; t += .25) q.push([w.lerp(p[i], p[i + 2], t), w.lerp(p[i + 1], p[i + 3], t)]); if (way < 0) q.reverse();
+    const side = q.map(([x, z], i) => { const a = q[Math.max(0, i - 1)], b = q[Math.min(q.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [x - dz / l * 1.8, z + dx / l * 1.8]; });
+    for (const [cx, cz] of w.rounds) { const R = w.ROUND.mid, near = i => Math.hypot(q[i][0] - cx, q[i][1] - cz) < R + 3; let a = q.findIndex((_, i) => near(i)); if (a < 1) continue; let b = a; while (b < q.length - 1 && near(b + 1)) b++; if (b >= q.length - 1) continue;
+      const arc = round([cx, cz], side[a], side[b]); q.splice(a, b - a + 1, ...arc); side.splice(a, b - a + 1, ...arc); }
+    return side.filter(([x, z]) => ends.every(([a, b], i) => (i === 0 && !ring) || Math.hypot(x - a, z - b) > w.ROUND.mid + 3));
+  };
+  // even one-metre steps with the corners rounded off, so a buggy never snaps to a new heading
+  const smooth = a => { let o = [], left = 0; for (let i = 0; i < a.length; i++) { const p = a[i], q = a[(i + 1) % a.length], d = Math.hypot(q[0] - p[0], q[1] - p[1]); for (; left < d; left++) o.push([w.lerp(p[0], q[0], left / d), w.lerp(p[1], q[1], left / d)]); left -= d; } for (let n = 0; n < 4; n++) o = o.map((p, i) => { const u = o[(i + o.length - 1) % o.length], v = o[(i + 1) % o.length]; return [(u[0] + 2 * p[0] + v[0]) / 4, (u[1] + 2 * p[1] + v[1]) / 4]; }); return o; };
+  // At the harbor the lanes join directly across the end of the road.
+  const ring = w.rounds.some(([x,z]) => Math.hypot(x-p.at(-2),z-p.at(-1)) < 3);
+  const ends = [p.slice(-2), p.slice(0, 2)], there = lane(1), back = lane(-1), last = a => a[a.length - 1], raw = [...there, ...round(ends[0], last(there), back[0], ring ? w.ROUND.mid : 1.8), ...back, ...round(ends[1], last(back), there[0])], loop = smooth(raw);
+  return loop;
 }
