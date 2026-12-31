@@ -599,9 +599,14 @@ export function buildPlaces(U, scene) {
     for (let li=0; li<m.levels.length; li++) {
       const L=m.levels[li], mainStart=L===20?30:0;
       tunnel(-6,6,mainStart,120,L,false);
+      for(const end of (L===20?[120]:[0,120])) k.add(box(),stone,0,-L+driftH/2,-end,12,driftH,.6,{t:4});
       for (const V of m.stations) {
         tunnel(-62,62,V-6,V+6,L,true);
-        for (const side of [-1,1]) tunnel(side*62-10,side*62+10,V-10,V+10,L,false);
+        for (const side of [-1,1]) {
+          const uc=side*62;
+          floorBox(uc,V,L,20,20); ceilingBox(uc,V,L,20.4,20.4);
+          wall(uc,V-10,L,20,.6); wall(uc,V+10,L,20,.6); wall(side*72,V,L,.6,20);
+        }
       }
       // Timber portal sets, rail sleepers, and low power lanterns.
       for (let v=Math.max(mainStart,6); v<=120; v+=6) {

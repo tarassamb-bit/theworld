@@ -13,3 +13,4 @@ Versioned the mine modules in the import map. Verified game startup and reload i
 Reproduced the 56% startup crash with an old show.js. Versioned all game modules and verified initial load and reload with 198 homes while the stale unversioned script was available.
 Rebuilt the gold and coal mine around the exact -1331, 208, 356 portal. Terrain and movement checks are in progress; screenshots and final commit still pending.
 Added a small portal cut and fade transition; test runs exposed blocking ramp floor boxes and I removed those duplicate colliders so the mine volume owns movement.
+Verified portal walk in and out in the live player loop. Added mine end walls after the level screenshot exposed a view through the dead ends.
