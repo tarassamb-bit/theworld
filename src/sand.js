@@ -2,6 +2,7 @@
 // loose grains kicked up by wheels and feet, and footprints / tyre tracks.
 import * as THREE from 'three';
 import * as W from './world.js';
+import { makeSandDust } from './sand-spray.js';
 import { Kit, mesh, box, cyl, ball, slab, ring, cone, lathe, orb } from './kit.js';
 const { clamp, lerp } = W, PI = Math.PI;
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -10,6 +11,18 @@ export function isSand(x, z) {
   const m = W.matAt(x, z);
   if (m !== W.BEACH && m !== W.DESERT) return false;
   return W.heightAt(x, z) > -0.6;
+}
+
+// Actual dry sand: beach/desert (incl. sandy low shore), not wet, not dominant road/paving.
+// Tiny mask bleed is tolerated; forest/village/farm/mountain are never included.
+export function drySand(x, z) {
+  const m = W.matAt(x, z);
+  if (m !== W.BEACH && m !== W.DESERT) return false;
+  const h = W.heightAt(x, z);
+  if (h <= -0.6) return false;
+  if (W.waterAt(x, z) >= h - 0.03) return false;
+  if (W.roadAt(x, z) >= 90 || W.paveAt(x, z) >= 90) return false;
+  return true;
 }
 
 const SANDC = ['#ead098', '#e2c284', '#f1dba8', '#d6b273', '#cfaa68'];
@@ -235,6 +248,10 @@ export function makeSand(U, scene, places, opts = {}) {
   for (let i = 0; i < GN; i++) { col.set(GRAINS[i % GRAINS.length]); grains.setColorAt(i, col); grains.setMatrixAt(i, hide); }
   grains.instanceColor.needsUpdate = true; grains.instanceMatrix.needsUpdate = true;
   group.add(grains);
+
+  // ---- sand spray: puffs and thrown grains from grounded wheel contacts
+  const spray = makeSandDust(group, { max: 400 });
+  let sprayVehId = 0;
   const gPool = [], gM = new THREE.Matrix4(), gQ = new THREE.Quaternion(), gE = new THREE.Euler(), gP = new THREE.Vector3(), gS = new THREE.Vector3();
   let gNext = 0;
   for (let i = 0; i < GN; i++) gPool.push({ i, life: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, size: .04, rx: 0, ry: 0, rz: 0, sx: 0, sy: 0, sz: 0 });
@@ -321,10 +338,12 @@ export function makeSand(U, scene, places, opts = {}) {
   function trackWheels(v, st) {
     const at = v.tire.at; let down = 0;
     st.marks ??= at.map(() => ({ on: false, piece: -1, x: 0, z: 0, ux: 0, uz: 0, len: 0, v: 0, edge: null }));
+    st.sprayW ??= at.map((_, i) => ({ i, x: 0, y: 0, z: 0, on: false }));
     for (let i = 0; i < at.length; i++) {
-      const m = st.marks[i]; hub.set(at[i][0], 0, at[i][1]).applyQuaternion(v.g.quaternion).add(v.g.position);
+      const m = st.marks[i], sw = st.sprayW[i]; hub.set(at[i][0], 0, at[i][1]).applyQuaternion(v.g.quaternion).add(v.g.position);
       const { x, y, z } = hub, h = W.heightAt(x, z);
-      const on = y - h < TOUCH && isSand(x, z) && W.waterAt(x, z) < h - .03 && !W.roadAt(x, z) && !W.paveAt(x, z);
+      const on = y - h < TOUCH && drySand(x, z);
+      sw.on = on; sw.x = x; sw.y = y; sw.z = z;
       if (!on) { m.on = false; continue; }
       down++;
       if (!m.on) { m.on = true; m.piece = -1; m.x = x; m.z = z; continue; }
@@ -366,7 +385,7 @@ export function makeSand(U, scene, places, opts = {}) {
   }
 
   const vStates = new Map();
-  const fwdV = new THREE.Vector3(), rightV = new THREE.Vector3(), upV = new THREE.Vector3(0, 1, 0);
+  const fwdV = new THREE.Vector3();
   const vSet = new Set();
   function castCastle(cx, cz, cy, dirx, dirz, power, onFoot) {
     for (const c of castles) {
@@ -530,20 +549,16 @@ export function makeSand(U, scene, places, opts = {}) {
         const nearCastle = castles.some(c => !c.broken && Math.hypot(p.x - c.x, p.z - c.z) < c.r * c.scale + 3.2);
         if ((onS || nearCastle) && speed > 1.7) vehicleHit(v, p.x, p.z, p.y, ux, uz, speed, bike);
         const sandTravel = trackWheels(v, st) > 0;
-        if (sandTravel && speed > 2.2) {
-          v.g.quaternion ? fwdV.set(0, 0, 1).applyQuaternion(v.g.quaternion) : fwdV.set(ux, 0, uz);
+        if (sandTravel && speed > 2) {
+          if (v._sandId === undefined) v._sandId = ++sprayVehId;
+          fwdV.set(0, 0, 1).applyQuaternion(v.g.quaternion);
           fwdV.y = 0; if (fwdV.lengthSq() < 1e-4) fwdV.set(ux, 0, uz); fwdV.normalize();
-          rightV.set(fwdV.z, 0, -fwdV.x);
-          st.spray = (st.spray || 0) + speed * safeDt * (bike ? .9 : .42);
-          while (st.spray >= 1) {
-            st.spray -= 1;
-            const side = R() < .5 ? -1 : 1, hw = bike ? .05 : .8, back = (bike ? .55 : 1.35) + R() * .3;
-            const gx = p.x - fwdV.x * back + rightV.x * side * hw, gz = p.z - fwdV.z * back + rightV.z * side * hw;
-            emitGrain(gx + (R() - .5) * .15, W.heightAt(gx, gz) + .08, gz + (R() - .5) * .15,
-              -fwdV.x * speed * (.12 + R() * .16) + (R() - .5) * .9, .7 + R() * (1.1 + speed * .03), -fwdV.z * speed * (.12 + R() * .16) + (R() - .5) * .9,
-              .02 + R() * .034, .8 + R() * 1.1);
+          const slide = v.slide || 0, amount = bike ? 0.5 : 1;
+          for (const sw of st.sprayW) {
+            if (!sw.on) continue;
+            spray.emit({ x: sw.x, y: W.heightAt(sw.x, sw.z) + .06, z: sw.z, dirX: fwdV.x, dirZ: fwdV.z, speed, slide, amount, dt: safeDt, wheelKey: v._sandId * 8 + sw.i });
           }
-        } else st.spray = 0;
+        }
         st.x = p.x; st.z = p.z;
       }
 
@@ -577,6 +592,10 @@ export function makeSand(U, scene, places, opts = {}) {
     }
 
     if (footIdx.dirty) { footprints.instanceMatrix.needsUpdate = true; footIdx.dirty = false; }
+
+    // ---- sand spray: night shading and per-frame motion
+    { const uL = spray.mesh.material.uniforms.uLight; if (uL) uL.value = U.day?.value ?? 1; }
+    spray.update(safeDt);
 
     // ---- grains
     let gDirty = false;
