@@ -21,19 +21,86 @@ async function inflate(b64) {
   return new Uint8Array(await new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
 }
 // Tunnel distances increase into the hillside. The original ground remains
-// walkable above the excavated passage.
+// walkable above the excavated passage. Past the entrance cut the mine opens
+// into a branching maze of drifts with two crystal grottos and a deep cavern.
 const [mx,mz] = map(236,610);
 export const mine = {
-  x:mx, z:mz, yaw:.15, y:0, start:6, bottom:66, end:80, grade:.25,
+  x:mx, z:mz, yaw:.15, y:0, start:6, bottom:150, end:168, grade:.25,
+  v0:20, cell:6, nu:9, nv:24, hWalls:null, vWalls:null, chamber:null,
   floor(d) { return this.y-this.grade*clamp(d-this.start,0,this.bottom-this.start); },
   depth(x,z) { return (mx-x)*Math.sin(this.yaw)+(mz-z)*Math.cos(this.yaw); },
-  side(x,z) { return (x-mx)*Math.cos(this.yaw)-(z-mz)*Math.sin(this.yaw); }
+  side(x,z) { return (x-mx)*Math.cos(this.yaw)-(z-mz)*Math.sin(this.yaw); },
+  at(lx,lv) { return [this.x+lx*Math.cos(this.yaw)-lv*Math.sin(this.yaw), this.z-lx*Math.sin(this.yaw)-lv*Math.cos(this.yaw)]; },
+  cellCenter(i) { return (i - (this.nu - 1) / 2) * this.cell; },
+  cellAt(u,v) {
+    const i=Math.floor((u+this.nu*this.cell/2)/this.cell), j=Math.floor((v-this.v0)/this.cell);
+    return (i<0||j<0||i>=this.nu||j>=this.nv) ? null : { i, j };
+  },
+  ceilingAt(i,j) { return this.chamber && this.chamber[j*this.nu+i] ? (this.chamber[j*this.nu+i]===2 ? 6.3 : 5.4) : 4.4; }
 };
+// Wall-based maze: every cell is a room; a perfect maze (recursive backtracker)
+// decides which walls stay, braided with a few loops. Seeded, so every visitor
+// gets the same mine. Two 2x2 grottos and a cross-shaped cavern at the far end.
+(function buildMaze() {
+  const { nu, nv } = mine, N = nu * nv, hWalls = new Uint8Array(N), vWalls = new Uint8Array(N), chamber = new Uint8Array(N);
+  hWalls.fill(1); vWalls.fill(1);
+  const idx = (i, j) => j * nu + i, rngM = rng(20250607);
+  const visited = new Uint8Array(N), start = (nu - 1) / 2;
+  visited[idx(start, 0)] = 1;
+  const stack = [[start, 0]];
+  while (stack.length) {
+    const [i, j] = stack[stack.length - 1], nb = [];
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const a = i + di, b = j + dj;
+      if (a < 0 || b < 0 || a >= nu || b >= nv || visited[idx(a, b)]) continue;
+      nb.push([a, b, di, dj]);
+    }
+    if (!nb.length) { stack.pop(); continue; }
+    const [a, b, di, dj] = nb[rngM() * nb.length | 0];
+    if (di === 1) hWalls[idx(i, j)] = 0; else if (di === -1) hWalls[idx(a, b)] = 0;
+    else if (dj === 1) vWalls[idx(i, j)] = 0; else vWalls[idx(a, b)] = 0;
+    visited[idx(a, b)] = 1; stack.push([a, b]);
+  }
+  // Braid: knock through some of the remaining walls to make loops.
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu - 1; i++) if (hWalls[idx(i, j)] && rngM() < .07) hWalls[idx(i, j)] = 0;
+  for (let j = 0; j < nv - 1; j++) for (let i = 0; i < nu; i++) if (vWalls[idx(i, j)] && rngM() < .07) vWalls[idx(i, j)] = 0;
+  const carve = (cells, c) => {
+    for (const [i, j] of cells) chamber[idx(i, j)] = c;
+    // knock out the inner walls of each room
+    for (let a = 0; a < cells.length; a++) for (let b = a + 1; b < cells.length; b++) {
+      const [i0, j0] = cells[a], [i1, j1] = cells[b];
+      if (j0 === j1 && i1 === i0 + 1) hWalls[idx(i0, j0)] = 0;
+      else if (i0 === i1 && j1 === j0 + 1) vWalls[idx(i0, j0)] = 0;
+    }
+  };
+  carve([[2, 9], [3, 9], [2, 10], [3, 10]], 1);                    // west crystal grotto
+  carve([[5, 15], [6, 15], [5, 16], [6, 16]], 1);                  // east ore grotto
+  carve([[3, nv - 2], [4, nv - 2], [5, nv - 2], [3, nv - 1], [4, nv - 1], [5, nv - 1]], 2); // crystal cavern
+  mine.hWalls = hWalls; mine.vWalls = vWalls; mine.chamber = chamber;
+  // Degree of each cell: how many passages lead out of it.
+  const deg = (i, j) => {
+    let n = 0;
+    if (i > 0 && !hWalls[idx(i - 1, j)]) n++;
+    if (i < nu - 1 && !hWalls[idx(i, j)]) n++;
+    if (j > 0 && !vWalls[idx(i, j - 1)]) n++;
+    if (j < nv - 1 && !vWalls[idx(i, j)]) n++;
+    if (j === 0 && i === start) n++;   // the mine entrance feeds the maze
+    return n;
+  };
+  mine.cells = []; mine.deadEnds = [];
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+    mine.cells.push({ i, j, u: mine.cellCenter(i), v: mine.v0 + (j + .5) * mine.cell, chamber: chamber[idx(i, j)] });
+    if (deg(i, j) === 1 && j > 1 && !chamber[idx(i, j)]) mine.deadEnds.push({ i, j, u: mine.cellCenter(i), v: mine.v0 + (j + .5) * mine.cell });
+  }
+})();
 export function mineFloor(x,z,y) {
-  if (Math.abs(x-mx)>22 || z>mz+1 || z<mz-84) return null;
-  const d=mine.depth(x,z), floor=mine.floor(d);
-  return d>=0 && d<=mine.end && Math.abs(mine.side(x,z))<(d>mine.bottom?6:3.6)
-    && y<floor+6 ? floor : null;
+  const d=mine.depth(x,z);
+  if (d<0 || d>mine.end) return null;
+  const u=mine.side(x,z), floor=mine.floor(d);
+  if (y>=floor+6.5) return null;
+  if (d<mine.v0) return Math.abs(u)<3.6 ? floor : null;
+  const c=mine.cellAt(u,d);
+  return c ? floor : null;
 }
 function levelMineYard() {
   mine.y=heightAt(mx,mz);

@@ -1,4 +1,4 @@
-// Everything people built: villages, harbor, sea walls, lighthouse, mine, villa, farms, bridges and the small adventures
+﻿// Everything people built: villages, harbor, sea walls, lighthouse, mine, villa, farms, bridges and the small adventures
 import * as THREE from 'three';
 import * as w from './world.js';
 import { Kit, mesh, box, cyl, cone, ball, orb, dome, ring, lathe, slab, vault, prism, TEX } from './kit.js';
@@ -134,7 +134,7 @@ export function buildPlaces(U, scene) {
         const a=x+(i%3-1)*.43, z=4.05+.4*(i%2);
         if (name==='BOOKS') k.box(['#ad5535','#42605c','#c59145'][i%3],a,.73,z,.34,.12+.04*i,.35);
         else if (name==='BAKERY') k.add(ball(1),'#d89747',a,.86,z,.18,.14,.27);
-        else if (name==='CAFÉ' || name==='TEA ROOM') k.cyl('#fff6de',a,.73,z,.12,.19);
+        else if (name==='CAFÃ‰' || name==='TEA ROOM') k.cyl('#fff6de',a,.73,z,.12,.19);
         else k.add(ball(1),['#c64c35','#e9aa33','#83a04c'][i%3],a,.88,z,.17,.17,.17);
       }
     }
@@ -435,7 +435,7 @@ export function buildPlaces(U, scene) {
     for (const { a, l } of ways) { const r = SQUARE_R + .9, b = a + (l.w + 1.5) / r, x = sx + Math.sin(b) * r, z = sz + Math.cos(b) * r, y = Y(x, z); k.push(x, y, z, a);
         k.cyl('#3b3947', 0, -.3, 0, .05, 3, { n: 8 }); for (const f of [1, -1]) { k.cyl('#f3eadb', 0, 2.55, f * .05, .47, .03, { n: 24, r: [PI / 2, 0, 0] }); k.add(ball(2), '#3f78a8', 0, 2.55, f * .06, .42, .42, .035); const q = f * .1; k.add(ball(1), '#ffffff', 0, 2.77, q, .065, .065, .02); k.beam('#ffffff', [0, 2.68, q], [0, 2.48, q], .05, { n: 5 }); for (const s of [-1, 1]) { k.beam('#ffffff', [0, 2.5, q], [s * .11, 2.28, q], .032, { n: 5 }); k.beam('#ffffff', [0, 2.66, q], [s * .13, 2.5, q], .024, { n: 5 }); } } k.pop(); w.addPole(x, z, .06, y, y + 2.6); }
     // one ring of small shops looks onto the square, open only where a street comes in
-    const NAMES = ['BAKERY', 'BOOKS', 'CAFÉ', 'FLOWERS', 'TOYS', 'GROCER', 'TEA ROOM', 'POTTERY', 'SWEETS', 'GIFTS', 'CAFÉ', 'FRUIT'], cafes = []; let made = 0;
+    const NAMES = ['BAKERY', 'BOOKS', 'CAFÃ‰', 'FLOWERS', 'TOYS', 'GROCER', 'TEA ROOM', 'POTTERY', 'SWEETS', 'GIFTS', 'CAFÃ‰', 'FRUIT'], cafes = []; let made = 0;
     ways.forEach(({ a }, i) => {
       const next = i + 1 < ways.length ? ways[i + 1].a : ways[0].a + 2 * PI, room = next - a - .47, n = Math.floor(room / .204) + 1, step = n > 1 ? Math.min(.222, room / (n - 1)) : 0;
       if (room > 0) for (let j = 0; j < n; j++) {
@@ -445,7 +445,7 @@ export function buildPlaces(U, scene) {
         if (j) { const m = b - step / 2, wide = step * (r + 3.2) - 7.9, fx = sx + Math.sin(m) * (r + .15), fz = sz + Math.cos(m) * (r + .15), y = level(x, z, 4) + .12, wall = WALLS[made % WALLS.length];
           k.push(fx, y, fz, m + PI); k.box(STONE, 0, -3, 0, wide, 3.25, 6.1); k.box(wall, 0, .25, 0, wide, 3.3, 5.9); roof(k, 0, 3.5, 0, wide, 5.9, 1.85, { c: TILE[made * 2 % TILE.length], wall }); k.pop(); w.addBox(fx, fz, wide / 2, 2.95, m + PI, y - 3, y + 6); }
         used.push([x, z]); made++;
-        const cafe = name === 'CAFÉ' || name === 'TEA ROOM'; if (cafe) cafes.push(b);
+        const cafe = name === 'CAFÃ‰' || name === 'TEA ROOM'; if (cafe) cafes.push(b);
         spot(cafe ? 'cafe' : 'shop', ...at(x, z, ry, -2.9, 5.6), ry);
       }
     });
@@ -481,7 +481,7 @@ export function buildPlaces(U, scene) {
     }
     w.addPole(x,z,1.7,y,y+2);
     // Keep the side facing the through-road open for arrivals.
-    const names = east ? ['BAKERY','CAFÉ','FLOWERS','GROCER'] : ['BOOKS','TEA ROOM','BAKERY','FRUIT'];
+    const names = east ? ['BAKERY','CAFÃ‰','FLOWERS','GROCER'] : ['BOOKS','TEA ROOM','BAKERY','FRUIT'];
     const colors = east ? ['#a34835','#287267','#924368','#537745'] : ['#405e89','#854934','#ae682b','#477456'];
     const fronts = names.map((name,i) => {
       const a=(east ? 3.94 : 2.57)+i*.61;
@@ -495,7 +495,7 @@ export function buildPlaces(U, scene) {
       build(k,u,v,face,shopfront,5.1,WALLS[shops],TILE[shops%TILE.length],colors[shops],name);
       used.push([u,v]);
       w.paveRect(...at(x,z,a,0,9.6),a,4.7,3.2);
-      spot(name==='CAFÉ'||name==='TEA ROOM'?'cafe':'shop',...at(u,v,face,-2.9,5.8),face);
+      spot(name==='CAFÃ‰'||name==='TEA ROOM'?'cafe':'shop',...at(u,v,face,-2.9,5.8),face);
       if (shops<3) {
         const [lx,lz]=at(x,z,a+.305,0,10.6);
         lamp(k,lx,lz);
@@ -545,7 +545,7 @@ export function buildPlaces(U, scene) {
 
   // ---------------------------------------------------------- mine
   {
-    const k=new Kit(), m=w.mine, {x,y,z,yaw:ry,start:lip,bottom,end}=m;
+    const k=new Kit(), m=w.mine, {x,y,z,yaw:ry}=m;
     const floor=d=>m.floor(d)-y, stone='#635967', ore=['#66e4dc','#bc92ff','#f4ac52'];
     w.reserve(x,z,17);
     k.push(x,y,z,ry);
@@ -557,23 +557,12 @@ export function buildPlaces(U, scene) {
       k.add(box().clone().applyMatrix4(new THREE.Matrix4().makeScale(width,.45,len).premultiply(slope)),'#796c61',0,floor(mid)-.225,-mid,1,1,1,{t:4});
       for (const sign of [-1,1]) solid(x,z,ry,sign*(width/2-.2),-mid,.47,len/2,m.floor(to)-1,m.floor(from)+rise);
     };
-    passage(0,lip,8,6.6,0);
-    passage(lip,bottom,8,6.6,m.grade);
-    passage(bottom,end,13,9,0);
-    const base=floor(end);
-    k.box(stone,0,base-.5,-end,13,9,.6,{t:4});
-    for (let i=0;i<9;i++) {
-      const h=1.6+1.3*Math.cos(i*2.7);
-      k.add(ball(1),i%2?'#766678':stone,(i-4)*1.45,base,-end+.5,1.45,h+1,1.2,{t:4});
-    }
-    solid(x,z,ry,0,-end,6.5,.4,y+base-1,y+base+9);
-    for (const sign of [-1,1]) {
-      k.box(stone,sign*5,base-.4,-bottom,3,9,.5);
-      solid(x,z,ry,sign*5,-bottom,1.5,.3,y+base-1,y+base+9);
-    }
-    k.box(stone,0,base+5.8,-bottom,8,3,.5);
-    // Timber sets, braces and suspended lanterns.
-    for (let d=0;d<=bottom;d+=6) {
+    passage(0,6,8,6.6,0);
+    passage(6,20,8,6.6,m.grade);
+    // Close the gap between the arch's end and the maze ceiling.
+    k.box(stone,0,floor(20)+4.3,-20,8.2,3.5,.5,{t:4});
+    // Timber sets, braces and suspended lanterns along the entrance gallery.
+    for (let d=0;d<=20;d+=6) {
       const h=floor(d);
       for (const sign of [-1,1]) {
         k.box(WOOD[1],sign*3.1,h-.18,-d,.42,4.87,.45);
@@ -585,10 +574,11 @@ export function buildPlaces(U, scene) {
       k.cyl(DARK,0,h+4.02,-d,.3,.1);
       k.add(orb(8),'#ffcd72',0,h+3.85,-d,.21,.25,.21,{g:2});
     }
-    for (let d=-13;d<=73;d++) {
+    for (let d=-13;d<=20;d++) {
       k.box(WOOD[1],0,floor(d)-.035,-d,1.95,.13,.28);
       for (const a of [-.62,.62]) k.beam('#928a85',[a,floor(d)+.13,-d],[a,floor(d+1)+.13,-d-1],.075,{n:6});
     }
+    // A crystal cluster: a rock base with three glowing points.
     const cluster=(a,d,size,color)=>{
       const h=floor(d);
       k.add(ball(1),stone,a,h,-d,size,.45*size,size);
@@ -597,21 +587,112 @@ export function buildPlaces(U, scene) {
         k.add(cone(5),color,a+i*.42*size,h+height*.48,-d,.32*size,height,.32*size,{r:[0,i,-i*.25],g:1.5});
       }
     };
-    for (let i=0;i<10;i++) cluster(i%2?2.86:-2.86,9+6*i,.7,ore[i%3]);
-    for (const sign of [-1,1]) for (let i=0;i<4;i++) {
-      const a=sign*(4.4+.32*(i%2)), d=68+i*3;
-      cluster(a,d,1+i*.25,ore[i%3]);
-      solid(x,z,ry,a,-d,1,1,y+base-.5,y+base+3);
+    // A small stack of ore crates.
+    const crates=(a,d,n)=>{
+      const h=floor(d);
+      for (let i=0;i<n;i++) { const s=.62+((i*37)%3)*.12, ox=((i*53)%5-2)*.68, oz=((i*29)%3-1)*.7, oy=(i%2)*.68; k.box(WOOD[i%3],a+ox,h+oy,-d+oz,s,s,s); }
+      solid(x,z,ry,a,-d,1.5,1.1,y+h,y+h+1.6);
+    };
+    // A mine cart prop: tub, four wheels, ore on top.
+    const drawCart=(a,d)=>{
+      const h=floor(d);
+      k.add(slab(1.5,2.2,.2,.9,.06),'#5b6472',a,h+.54,-d);
+      for (const b of [-.6,.6]) for (const a2 of [-.62,.62])
+        k.add(cyl(10),DARK,a+a2,h+.455,-d+b,.26,.12,.26,{r:[0,0,PI/2]});
+      for (let i=0;i<9;i++) k.add(ball(0),i%3?stone:ore[d===7?0:2],a+(i%3-1)*.44,h+1.48,-d+(Math.floor(i/3)-1)*.65,.28,.28,.28);
+      solid(x,z,ry,a,-d,.75,1.1,y+h,y+h+1.6);
+    };
+    // The maze: cells of gallery walled with rock, roofed and floored to the slope.
+    const cell=m.cell, slope=new THREE.Matrix4().makeShear(0,0,0,0,0,m.grade);
+    const cellU=i=>(i-(m.nu-1)/2)*cell, cellV=j=>m.v0+(j+.5)*cell;
+    const shearBox=h=>box().clone().applyMatrix4(new THREE.Matrix4().makeScale(cell,h,cell).premultiply(slope));
+    const fSlab=shearBox(.45), cSlab=shearBox(.5);
+    const ceilOf=(i,j)=>m.ceilingAt(i,j), idxm=(i,j)=>j*m.nu+i;
+    const ceilAt=(i,j)=> (i<0||j<0||i>=m.nu||j>=m.nv) ? 4.4 : ceilOf(i,j);
+    for (const c of m.cells) {
+      const fc=floor(c.v), ceil=ceilOf(c.i,c.j);
+      k.add(fSlab,'#796c61',c.u,fc-.225,-c.v,1,1,1,{t:4});
+      k.add(cSlab,'#4a424c',c.u,fc+ceil+.25,-c.v,1,1,1,{t:5});
+      // Timber frames or hanging lanterns to keep the galleries cosy.
+      if (!c.chamber) {
+        const r=R();
+        if (r<.32) {
+          for (const sign of [-1,1]) { k.box(WOOD[1],c.u+sign*2.5,fc-.1,-c.v,.32,4.1,.32); solid(x,z,ry,c.u+sign*2.5,-c.v,.2,.2,y+fc-.3,y+fc+4.2); }
+          k.box(WOOD[0],c.u,fc+3.95,-c.v,5.6,.4,.34);
+        } else if (r<.78) {
+          k.cyl(DARK,c.u,fc+ceil-.55,-c.v,.04,.5);
+          k.cyl(DARK,c.u,fc+ceil-.58,-c.v,.26,.09);
+          k.add(orb(8),'#ffcd72',c.u,fc+ceil-.74,-c.v,.2,.24,.2,{g:2});
+        }
+      }
     }
-    cluster(0,77.5,2.4,ore[0]);
-    solid(x,z,ry,0,-77.5,1.9,1.8,y+base-.5,y+base+6);
-    for (const q of [7,10.2]) {
-      k.add(slab(1.5,2.2,.2,.9,.06),'#5b6472',0,.54,q);
-      for (const a of [-.62,.62]) for (const b of [-.6,.6])
-        k.add(cyl(10),DARK,a,.455,q+b,.26,.12,.26,{r:[0,0,PI/2]});
-      for (let i=0;i<9;i++) k.add(ball(0),i%3?stone:ore[q===7?0:2],(i%3-1)*.44,1.48,q+(Math.floor(i/3)-1)*.65,.28,.28,.28);
-      solid(x,z,ry,0,q,.75,1.1,y,y+1.6);
+    // Rock walls along v (between west and east neighbours): full wall, or two stubs leaving a 3 m doorway.
+    const buildUEdge=(e,j)=>{
+      const internal=e>0&&e<m.nu, open=internal&&!m.hWalls[idxm(e-1,j)];
+      const vLo=m.v0+j*cell, vHi=vLo+cell, vC=(vLo+vHi)/2;
+      const fLo=floor(vHi), fHi=floor(vLo), top=Math.max(ceilAt(e-1,j),ceilAt(e,j))+.3, b=fHi+top-(fLo-1.2), ue=(e-m.nu/2)*cell;
+      if (open) {
+        for (const s of [-1,1]) {
+          k.box(stone,ue,fLo-1.2,-(vC+s*2.25),.6,b,1.5,{t:4});
+          solid(x,z,ry,ue,-(vC+s*2.25),.3,.75,y+fLo-1.2,y+fHi+top);
+        }
+        k.box(stone,ue,floor(vC)+3.25,-vC,.6,top-3.25+.35,3.1,{t:4});
+        k.box(WOOD[0],ue,floor(vC)+2.95,-vC,.62,.5,3.2);
+      } else {
+        k.box(stone,ue,fLo-1.2,-vC,.6,b,cell,{t:4});
+        solid(x,z,ry,ue,-vC,.3,cell/2,y+fLo-1.2,y+fHi+top);
+      }
+    };
+    for (let j=0;j<m.nv;j++) for (let e=0;e<=m.nu;e++) buildUEdge(e,j);
+    // Rock walls along u (between rows): full wall, or two stubs leaving a doorway.
+    const buildVEdge=(i,e)=>{
+      const internal=e>0&&e<m.nv, open=internal&&!m.vWalls[idxm(i,e-1)];
+      if (e===0 && i===(m.nu-1)/2) return;   // the mine entrance feeds the maze
+      const ve=m.v0+e*cell, fe=floor(ve), uC=(i-(m.nu-1)/2)*cell;
+      const top=Math.max(ceilAt(i,e-1),ceilAt(i,e))+.3;
+      if (open) {
+        for (const s of [-1,1]) {
+          k.box(stone,uC+s*2.25,fe-1.2,-ve,1.5,top+1.2,.6,{t:4});
+          solid(x,z,ry,uC+s*2.25,-ve,.75,.3,y+fe-1.2,y+fe+top);
+        }
+        k.box(stone,uC,fe+3.25,-ve,3.1,top-3.25+.35,.6,{t:4});
+        k.box(WOOD[0],uC,fe+2.95,-ve,3.2,.5,.62);
+      } else {
+        k.box(stone,uC,fe-1.2,-ve,cell,top+1.2,.6,{t:4});
+        solid(x,z,ry,uC,-ve,cell/2,.3,y+fe-1.2,y+fe+top);
+      }
+    };
+    for (let e=0;e<=m.nv;e++) for (let i=0;i<m.nu;i++) buildVEdge(i,e);
+    for (const dEnd of m.deadEnds) {
+      cluster(dEnd.u,dEnd.v,1.15,ore[(dEnd.i+dEnd.j)%3]);
+      solid(x,z,ry,dEnd.u,-dEnd.v,1,1,y+floor(dEnd.v)-.5,y+floor(dEnd.v)+2.5);
     }
+    // West crystal grotto: clusters in the corners and a stash of crates.
+    cluster(cellU(2)-1.4,cellV(9),1.5,ore[0]);
+    cluster(cellU(3)+1.4,cellV(10),1.15,ore[2]);
+    crates(cellU(2.5),cellV(9.5),6);
+    // East ore grotto: a bigger cluster, a cart and crates.
+    cluster(cellU(5.5),cellV(15.5),1.8,ore[1]);
+    crates(cellU(6),cellV(16),5);
+    drawCart(cellU(6.5)-1.2,cellV(16)-1.2);
+    // The crystal cavern at the far end.
+    const end=m.v0+(m.nv)*cell, base=floor(m.bottom);
+    cluster(0,end-6,2.3,ore[0]);
+    solid(x,z,ry,0,-(end-6),1.9,1.8,y+base-.5,y+base+6);
+
+    for (let i=0;i<9;i++) {
+      const h=1.6+1.3*Math.cos(i*2.7);
+      k.add(ball(1),i%2?'#766678':stone,(i-4)*1.45,base,-end+.5,1.45,h+1,1.2,{t:4});
+    }
+
+
+    // Ore waiting to be hauled out, and the carts on the rails.
+    cluster(2.86,10,.7,ore[0]);
+    cluster(-2.86,15,.75,ore[1]);
+    drawCart(0,7);
+    drawCart(0,10.5);
+    // A cart abandoned in a dead end, if the maze made one.
+    if (m.deadEnds.length) { const d0=m.deadEnds[m.deadEnds.length-1]; drawCart(d0.u,d0.v); }
     k.push(-10.5,0,5,.9); OTHER.shed(k,'#e2d3bb',TILE[3],'#74875a'); k.pop();
     solid(x,z,ry,-10.5,5,3.8,3.8,y-1,y+5);
     for (let i=0;i<8;i++) k.box(WOOD[i%3],7.5+i%4*1.15,Math.floor(i/4),4,1,1,1);
