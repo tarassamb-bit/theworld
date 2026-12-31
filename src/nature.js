@@ -113,7 +113,7 @@ export function makeNature(T, U, art, gl) {
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
  attribute vec4 o; attribute float b; uniform sampler2D tN,tA,tB,tR,tC; uniform vec3 uCam,uEye,uFwd; uniform float uT,uQ; varying vec3 vC; varying vec2 vU; varying float vSh; varying vec3 vG; ${w.GLSL}`).replace('#include <beginnormal_vertex>', `
  vec2 of=o.xy*${tile}.; vec2 p=floor((uCam.xz-of)/${tile}.+.5)*${tile}.+of; float k=1., hg=1., cr=0., d=distance(p,uCam.xz); vC=vec3(0.); vU=uv; vSh=1.; vG=vec3(0.,1.,0.); vec3 transformed=vec3(0.); vec3 objectNormal=vec3(0.,1.,0.);
- if(d<${F(tile * .49)}&&dot(vec3(p.x,uCam.y,p.y)-uEye,uFwd)>-3.){ vec2 uvm=((p-ORG)/${w.CELL}.+.5)/GRID, uvr=(p-ORG)/vec2(${w.W.toFixed(1)},${w.L.toFixed(1)}); vec4 A=texture2D(tA,uvm),B=texture2D(tB,uvm); vec4 C=texture2D(tC,uvr); float tl=mix(tall(p),.0,min(1.,C.g*2.)); float y=landY(p); float G=(A.r+B.g*smoothstep(5.5,8.,y)+B.r*.16+A.a*(1.-smoothstep(120.,280.,y))*.75)*(1.-C.r*.75)+A.g*.45*(1.-C.r)*(1.-C.r); float dens;
+ if(d<${F(tile * .49)} && distance(p,vec2(${w.mine.x},${w.mine.z-9}))>14. && dot(vec3(p.x,uCam.y,p.y)-uEye,uFwd)>-3.){ vec2 uvm=((p-ORG)/${w.CELL}.+.5)/GRID, uvr=(p-ORG)/vec2(${w.W.toFixed(1)},${w.L.toFixed(1)}); vec4 A=texture2D(tA,uvm),B=texture2D(tB,uvm); vec4 C=texture2D(tC,uvr); float tl=mix(tall(p),.0,min(1.,C.g*2.)); float y=landY(p); float G=(A.r+B.g*smoothstep(5.5,8.,y)+B.r*.16+A.a*(1.-smoothstep(120.,280.,y))*.75)*(1.-C.r*.75)+A.g*.45*(1.-C.r)*(1.-C.r); float dens;
  ${DENS}
  ${kind === 'crop' ? `// Row snapping moves the root. Recheck the final ground position.
  uvm=((p-ORG)/${w.CELL}.+.5)/GRID;

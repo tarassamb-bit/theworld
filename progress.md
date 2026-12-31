@@ -8,3 +8,4 @@ East and west now each have 24 terraced homes, 4 shops and a walking square. Bro
 Detached the cottages in all villages. Neighbouring lots share one fence and aligned corners. Checked all three village views, 198 homes, 198 residents and clear vehicle starts.
 Joined adjoining back gardens and side gardens across rows. Checked X -61 Z 42, 198 homes and residents, zero blocked vehicle starts and forward exits from nine parking bays.
 Removed countryside stone field walls, collision boxes and placement reservations. Browser check passed with all 198 homes and clear vehicle starts.
+Mine now descends 15 m to a crystal chamber. Verified player travel to 75.2 m and back, camera height, clear entrance, 198 residents and unblocked vehicle starts.

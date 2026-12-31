@@ -544,9 +544,82 @@ export function buildPlaces(U, scene) {
     const [x, z] = map(726, 556); w.reserve(x, z, 36); for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) { const a = x - 24 + i * 9.4, b = z - 17 + j * 10.5, y = Y(a, b); k.cyl(METAL, a, y - .5, b, .12, 2.5, { n: 6 }); solar(k, a, y + 2.1, b, 7.6, 4.2, .5); solid(a, b, 0, 0, 0, 3.4, 1.4, y, y + 1.6); } const hx = x + 26, hz = z + 25, hy = w.gradeSite(hx, hz, 4) + .1; k.push(hx, hy, hz, 2.5); k.add(slab(6, 4, 1, 3, .1), '#e6eef4', 0, -.6, 0); k.add(slab(6.6, 4.6, 1.2, .3, .1), '#4f9d8f', 0, 2.35, 0); for (const q of [-1.6, 0, 1.6]) k.add(slab(1, .1, .1, 1.6, .02), '#7ff0c0', q, .3, 2.02, 1, 1, 1, { g: 1.25 }); k.pop(); solid(hx, hz, 2.5, 0, 0, 3, 2, hy, hy + 3); w.reserve(hx, hz, 5); spot('power', x + 20, z + 28, 1); spot('power', x - 14, z + 24, 3); out(k); }
 
   // ---------------------------------------------------------- mine
-  { const k = new Kit(), [x, z] = map(236, 610), y = Y(x, z), ry = .15; w.reserve(x, z, 16); k.push(x, y, z, ry); for (let i = 0; i < 90; i++) { const a = PI * i / 89, t = R(); rockAt(k, Math.cos(a) * (5.9 + R() * 3.6), Math.sin(a) * (6.9 + R() * 2.6) - .6, -2.6 - t * 9, 1.1 + R() * 1.3, R() < .5 ? '#8f8492' : '#a3979f'); } k.add(vault(6.4, 2.2, 5.2, 12, .5), '#4a4350', 0, -.2, -6.5); k.box('#17141c', 0, -.2, -11.5, 6, 5.4, .3); for (const q of [.2, -4, -8]) { k.box(WOOD[1], -2.75, -.2, q, .45, 4, .45); k.box(WOOD[1], 2.75, -.2, q, .45, 4, .45); k.box(WOOD[0], 0, 3.7, q, 6.3, .5, .5); k.add(orb(8), '#ffdf9a', 0, 3.4, q, .2, .2, .2, { g: 1.7 }); } for (let i = 0; i < 15; i++) k.add(cone(5), ['#7ff0e0', '#b79aff', '#ff9ad0'][i % 3], (i % 2 ? 2.4 : -2.4), .1 + R() * 2.6, -5 - R() * 6, .16, .7 + R() * .5, .16, { r: [R() * .8, 0, i % 2 ? 1.2 : -1.2], g: 1.7 });
-    for (const s of [-.62, .62]) k.box('#8d8894', s, .02, 2.5, .09, .12, 27); for (let i = 0; i < 26; i++) k.box(WOOD[1], 0, -.04, -10 + i, 1.8, .09, .26); for (const [q, c] of [[7, '#7ff0e0'], [10.2, '#d99a3d']]) { k.add(slab(1.5, 2.2, .2, .9, .06), '#5b6472', 0, .4, q); for (const [a, b] of [[-.62, -.6], [.62, -.6], [-.62, .6], [.62, .6]]) k.add(cyl(10), DARK, a, .28, q + b, .26, .12, .26, { r: [0, 0, PI / 2] }); for (let i = 0; i < 9; i++) k.add(ball(0), i % 3 ? '#8f8492' : c, (R() - .5) * 1.1, 1.35, q + (R() - .5) * 1.6, .28, .28, .28, { g: i % 3 ? 0 : 1.3 }); } k.push(-10.5, 0, 5, .9); OTHER.shed(k, '#e2d3bb', TILE[3], '#74875a'); k.pop(); for (let i = 0; i < 8; i++) k.box(WOOD[i % 3], 7.5 + (i % 4) * 1.15, (i / 4 | 0) * 1, 4, 1, 1, 1, { r: [0, .1 * i, 0] }); k.pop();
-    solid(x, z, ry, -4.6, -6, 1.4, 6, y - 1, y + 8); solid(x, z, ry, 4.6, -6, 1.4, 6, y - 1, y + 8); solid(x, z, ry, 0, -12, 4, .6, y - 1, y + 8); solid(x, z, ry, -10.5, 5, 3.8, 3.8, y - 1, y + 5); deck(x, z, ry, 0, -5.5, 2.6, 6, y); for (const [a, b] of [[2.6, 6], [-3, 9], [3, 12]]) spot('mine', ...at(x, z, ry, a, b), ry); out(k); start.cars.push([...map(238.6, 613.6), 2]); }
+  {
+    const k=new Kit(), m=w.mine, {x,y,z,yaw:ry,start:lip,bottom,end}=m;
+    const floor=d=>m.floor(d)-y, stone='#635967', ore=['#66e4dc','#bc92ff','#f4ac52'];
+    w.reserve(x,z,17);
+    k.push(x,y,z,ry);
+    // Shear the lining and floor together so the arch always stays upright.
+    const passage=(from,to,width,rise,grade)=>{
+      const len=to-from, mid=(from+to)/2;
+      const slope=new THREE.Matrix4().makeShear(0,0,0,0,0,grade);
+      k.add(vault(width,3.55,rise,len,.55).clone().applyMatrix4(slope),stone,0,floor(mid)-.3,-mid,1,1,1,{t:4});
+      k.add(box().clone().applyMatrix4(new THREE.Matrix4().makeScale(width,.45,len).premultiply(slope)),'#796c61',0,floor(mid)-.225,-mid,1,1,1,{t:4});
+      for (const sign of [-1,1]) solid(x,z,ry,sign*(width/2-.2),-mid,.47,len/2,m.floor(to)-1,m.floor(from)+rise);
+    };
+    passage(0,lip,8,6.6,0);
+    passage(lip,bottom,8,6.6,m.grade);
+    passage(bottom,end,13,9,0);
+    const base=floor(end);
+    k.box(stone,0,base-.5,-end,13,9,.6,{t:4});
+    for (let i=0;i<9;i++) {
+      const h=1.6+1.3*Math.cos(i*2.7);
+      k.add(ball(1),i%2?'#766678':stone,(i-4)*1.45,base,-end+.5,1.45,h+1,1.2,{t:4});
+    }
+    solid(x,z,ry,0,-end,6.5,.4,y+base-1,y+base+9);
+    for (const sign of [-1,1]) {
+      k.box(stone,sign*5,base-.4,-bottom,3,9,.5);
+      solid(x,z,ry,sign*5,-bottom,1.5,.3,y+base-1,y+base+9);
+    }
+    k.box(stone,0,base+5.8,-bottom,8,3,.5);
+    // Timber sets, braces and suspended lanterns.
+    for (let d=0;d<=bottom;d+=6) {
+      const h=floor(d);
+      for (const sign of [-1,1]) {
+        k.box(WOOD[1],sign*3.1,h-.18,-d,.42,4.87,.45);
+        k.beam(WOOD[0],[sign*3.1,h+3,-d],[sign*1.65,h+4.7,-d],.18,{n:4});
+        solid(x,z,ry,sign*3.1,-d,.24,.24,y+h-.3,y+h+5);
+      }
+      k.box(WOOD[0],0,h+4.48,-d,6.75,.46,.5);
+      k.cyl(DARK,0,h+4.06,-d,.04,.58);
+      k.cyl(DARK,0,h+4.02,-d,.3,.1);
+      k.add(orb(8),'#ffcd72',0,h+3.85,-d,.21,.25,.21,{g:2});
+    }
+    for (let d=-13;d<=73;d++) {
+      k.box(WOOD[1],0,floor(d)-.035,-d,1.95,.13,.28);
+      for (const a of [-.62,.62]) k.beam('#928a85',[a,floor(d)+.13,-d],[a,floor(d+1)+.13,-d-1],.075,{n:6});
+    }
+    const cluster=(a,d,size,color)=>{
+      const h=floor(d);
+      k.add(ball(1),stone,a,h,-d,size,.45*size,size);
+      for (let i=-1;i<=1;i++) {
+        const height=size*(i===0?2.45:1.55+.42*Math.sin(d+i));
+        k.add(cone(5),color,a+i*.42*size,h+height*.48,-d,.32*size,height,.32*size,{r:[0,i,-i*.25],g:1.5});
+      }
+    };
+    for (let i=0;i<10;i++) cluster(i%2?2.86:-2.86,9+6*i,.7,ore[i%3]);
+    for (const sign of [-1,1]) for (let i=0;i<4;i++) {
+      const a=sign*(4.4+.32*(i%2)), d=68+i*3;
+      cluster(a,d,1+i*.25,ore[i%3]);
+      solid(x,z,ry,a,-d,1,1,y+base-.5,y+base+3);
+    }
+    cluster(0,77.5,2.4,ore[0]);
+    solid(x,z,ry,0,-77.5,1.9,1.8,y+base-.5,y+base+6);
+    for (const q of [7,10.2]) {
+      k.add(slab(1.5,2.2,.2,.9,.06),'#5b6472',0,.54,q);
+      for (const a of [-.62,.62]) for (const b of [-.6,.6])
+        k.add(cyl(10),DARK,a,.455,q+b,.26,.12,.26,{r:[0,0,PI/2]});
+      for (let i=0;i<9;i++) k.add(ball(0),i%3?stone:ore[q===7?0:2],(i%3-1)*.44,1.48,q+(Math.floor(i/3)-1)*.65,.28,.28,.28);
+      solid(x,z,ry,0,q,.75,1.1,y,y+1.6);
+    }
+    k.push(-10.5,0,5,.9); OTHER.shed(k,'#e2d3bb',TILE[3],'#74875a'); k.pop();
+    solid(x,z,ry,-10.5,5,3.8,3.8,y-1,y+5);
+    for (let i=0;i<8;i++) k.box(WOOD[i%3],7.5+i%4*1.15,Math.floor(i/4),4,1,1,1);
+    solid(x,z,ry,9.225,4,2.25,.5,y,y+2);
+    k.pop();
+    for (const [a,b] of [[2.6,6],[-3,9],[3,12]]) spot('mine',...at(x,z,ry,a,b),ry);
+    out(k); start.cars.push([...map(238.6,613.6),2]);
+  }
 
   // ---------------------------------------------------------- your villa
   { const k = new Kit(), [x, z] = map(402, 746), h = level(x, z, 18) + .5; w.reserve(x, z, 24); spots.villa = [{ x, z, y: h }]; k.push(x, h, z);

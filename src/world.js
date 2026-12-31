@@ -20,11 +20,36 @@ async function inflate(b64) {
   const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < a.length; i++) a[i] = bin.charCodeAt(i);
   return new Uint8Array(await new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
 }
+// Tunnel distances increase into the hillside. The original ground remains
+// walkable above the excavated passage.
+const [mx,mz] = map(236,610);
+export const mine = {
+  x:mx, z:mz, yaw:.15, y:0, start:6, bottom:66, end:80, grade:.25,
+  floor(d) { return this.y-this.grade*clamp(d-this.start,0,this.bottom-this.start); },
+  depth(x,z) { return (mx-x)*Math.sin(this.yaw)+(mz-z)*Math.cos(this.yaw); },
+  side(x,z) { return (x-mx)*Math.cos(this.yaw)-(z-mz)*Math.sin(this.yaw); }
+};
+export function mineFloor(x,z,y) {
+  if (Math.abs(x-mx)>22 || z>mz+1 || z<mz-84) return null;
+  const d=mine.depth(x,z), floor=mine.floor(d);
+  return d>=0 && d<=mine.end && Math.abs(mine.side(x,z))<(d>mine.bottom?6:3.6)
+    && y<floor+6 ? floor : null;
+}
+function levelMineYard() {
+  mine.y=heightAt(mx,mz);
+  for (let z=Math.floor((mz-12)/CELL)*CELL;z<mz+28;z+=CELL) for (let x=Math.floor((mx-28)/CELL)*CELL;x<mx+28;x+=CELL) {
+    const d=mine.depth(x,z), side=Math.abs(mine.side(x,z)), k=cell(x,z);
+    const blend=Math.max(smooth(14,22,side),smooth(16,24,-d),smooth(3,10,d));
+    H[k]=lerp(mine.y,H[k],blend);
+  }
+}
+
 export async function load() {
   const [r, a] = await Promise.all([inflate(HEIGHTS), inflate(AUX)]), n = NX * NZ;
   H = new Float32Array(n); const up = new Int32Array(NX);
   for (let j = 0, k = 0; j < NZ; j++) { let s = 0; for (let i = 0; i < NX; i++, k++) { up[i] = up[i] + (r[k] << 8 | r[k + n]) & 0xffff; s = s + up[i] & 0xffff; H[k] = s * .02 - 60; } }
   MAT = a.subarray(0, n); RIVD = a.subarray(2 * n, 3 * n);
+  levelMineYard();
   paintRoads();
 }
 
@@ -92,6 +117,8 @@ export const addBox = (x, z, hx, hz, rot, y0, y1) => put(solid, { x, z, hx, hz, 
 export const addPole = (x, z, r, y0, y1) => put(solid, { x, z, r, y0, y1 }, r + 2);
 export const addDeck = (x, z, hx, hz, rot, y, y2 = y) => put(decks, { x, z, hx, hz, c: Math.cos(rot), s: Math.sin(rot), y, y2 }, Math.hypot(hx, hz) + 1);   // y at local -z, y2 at +z
 export function groundAt(x, z, y = 1e9, step = 1.1) {
+  const floor = mineFloor(x,z,y);
+  if (floor !== null) return floor;
   let h = heightAt(x, z); const a = decks.get(key(Math.floor(x / G), Math.floor(z / G)));
   if (a) for (const o of a) { const dx = x - o.x, dz = z - o.z, lx = dx * o.c - dz * o.s, lz = dx * o.s + dz * o.c; if (Math.abs(lx) <= o.hx && Math.abs(lz) <= o.hz) { const t = lerp(o.y, o.y2, (lz + o.hz) / (2 * o.hz)); if (t > h && t <= y + step) h = t; } }
   return h;
