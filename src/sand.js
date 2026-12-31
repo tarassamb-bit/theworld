@@ -553,10 +553,12 @@ export function makeSand(U, scene, places, opts = {}) {
           if (v._sandId === undefined) v._sandId = ++sprayVehId;
           fwdV.set(0, 0, 1).applyQuaternion(v.g.quaternion);
           fwdV.y = 0; if (fwdV.lengthSq() < 1e-4) fwdV.set(ux, 0, uz); fwdV.normalize();
-          const slide = v.slide || 0, amount = bike ? 0.5 : 1;
+          // reversing flips the car frame against the travel direction; flip the spray with it
+          const rev = fwdV.x * ux + fwdV.z * uz < 0 ? -1 : 1;
+          const slide = (v.slide || 0) * rev, amount = bike ? 0.5 : 1;
           for (const sw of st.sprayW) {
             if (!sw.on) continue;
-            spray.emit({ x: sw.x, y: W.heightAt(sw.x, sw.z) + .06, z: sw.z, dirX: fwdV.x, dirZ: fwdV.z, speed, slide, amount, dt: safeDt, wheelKey: v._sandId * 8 + sw.i });
+            spray.emit({ x: sw.x, y: W.heightAt(sw.x, sw.z) + .06, z: sw.z, dirX: fwdV.x * rev, dirZ: fwdV.z * rev, speed, slide, amount, dt: safeDt, wheelKey: v._sandId * 8 + sw.i });
           }
         }
         st.x = p.x; st.z = p.z;
