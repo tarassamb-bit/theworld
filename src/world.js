@@ -60,8 +60,8 @@ export function clearOfRoads(x, z, radius) {
 
 // Grade the actual height grid before building the terrain mesh and normal map.
 // Keep every vertex supporting a road, plaza or water edge at its baked height.
-export function gradeSite(x, z, radius) {
-  const floor = heightAt(x, z), outer = radius + 2 * CELL;
+export function gradeSite(x, z, radius, floor = heightAt(x, z)) {
+  const outer = radius + 2 * CELL;
   const i0 = Math.max(0, Math.ceil((x - outer - X0) / CELL));
   const i1 = Math.min(NX - 1, Math.floor((x + outer - X0) / CELL));
   const j0 = Math.max(0, Math.ceil((z - outer - Z0) / CELL));
@@ -143,7 +143,7 @@ export const groves = [];                                   // orchards: { x, z,
 export const plazas = [];                                   // [x, z, radius]
 export const rounds = [], ROUND = { mid: 11, half: 3.6 };     // roundabouts [x, z]; the ring road's middle and half width
 // The main square is for walking: nothing on wheels goes in.
-export const walkOnly = (x, z) => { const [a, b, r] = plazas[0]; return Math.hypot(x - a, z - b) < r - .6; };
+export const walkOnly = (x, z) => { for (let i=0; i<3; i++) { const [a,b,r]=plazas[i]; if (Math.hypot(x-a,z-b)<r-.6) return true; } return false; };
 function paintRoads() {
   const c = document.createElement('canvas'); c.width = RW; c.height = RH; const g = c.getContext('2d', { willReadFrequently: true }), k = RW / W;
   g.fillStyle = '#000'; g.fillRect(0, 0, RW, RH); g.lineCap = g.lineJoin = 'round'; g.globalCompositeOperation = 'lighten';

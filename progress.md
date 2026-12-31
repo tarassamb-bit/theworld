@@ -4,3 +4,4 @@ Main village rebuilt as three residential clusters, 17 homes, a clock tower hote
 Superseded the tall lodge design with 27 single-storey cottages, signed shops and 27 local residents. Kept the separate village market and cleared stalls in front of shop doors.
 Removed all 56 perimeter bollards, kept walkOnly checks and signs. Verified live build with 43 compact cottages and all five amenities.
 Big centre: square radius 40 (SQUARE_R), ring of shops, ring street, south and west lanes, about 90 cottages. No lake, no resort theme.
+East and west now each have 24 terraced homes, 4 shops and a walking square. Browser checks found 198 homes and residents, zero blocked starts or cycling in pedestrian zones. All nine parking bays tested for forward movement.

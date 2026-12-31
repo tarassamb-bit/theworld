@@ -176,10 +176,15 @@ export function residentJobs(places) {
   const [main,east] = places.spots.count;
   const local = 'shop shop cafe cafe harbor harbor harbor build build build farm farm free free free free free free'.split(' ');
   while (local.length < main) local.push(local.length % 3 ? 'free' : 'shop');
+  const hillJobs = (roles, start, end) => {
+    const jobs = roles.split(' ');
+    while (jobs.length < end-start) jobs.push(jobs.length%4 ? 'free' : 'shop');
+    return jobs.map(job => [job,start,end]);
+  };
   return [
     ...local.map(job => [job,0,main]),
-    ...'power power farm farm free free free free'.split(' ').map(job => [job,main,main+east]),
-    ...'mine mine mine farm'.split(' ').map(job => [job,main+east,places.homes.length])
+    ...hillJobs('power power farm farm free free free free',main,main+east),
+    ...hillJobs('mine mine mine farm',main+east,places.homes.length)
   ];
 }
 
@@ -209,7 +214,7 @@ export function makeLife(U, P, crowd, scene, show, jobs) {
         const s = plan(p, hr); if (s !== p.state) { p.state = s; const g = p.goal = goal(p, s, hr); if (first) { p.x = g.x; p.z = g.z; p.path = null; } else { const r = route(p.x, p.z, g.x, g.z); p.path = r.p; p.k = 0; p.fast = r.len > 170; } }
         let act = p.goal.act, look = 0, sp = 0; const dm = Math.hypot(me.x - p.x, me.z - p.z);
         if (p.talk > 0) { p.talk -= dt; act = 'talk'; p.ry = turn(p.ry, Math.atan2(me.x - p.x, me.z - p.z), dt * 6); }
-        else if (p.path) { const q = p.path[p.k], dx = q[0] - p.x, dz = q[1] - p.z, d = Math.hypot(dx, dz), last = p.k === p.path.length - 1, wheels = p.fast && !w.walkOnly(p.x, p.z); sp = wheels ? 9 : 2.3; { const e = Math.hypot(eye.x - p.x, eye.z - p.z); if (e > 170) sp *= wheels ? 7 : 5; } if (d < (last ? .3 : 2.2)) { if (last) p.path = null; else p.k++; } else { const m = Math.min(d, sp * dt); p.x += dx / d * m; p.z += dz / d * m; p.ry = turn(p.ry, Math.atan2(dx, dz), dt * 5); if (Math.hypot(eye.x - p.x, eye.z - p.z) < 300) { pos.x = p.x; pos.z = p.z; pos.y = p.y + .2; w.collide(pos, .35); p.x = pos.x; p.z = pos.z; } } act = wheels ? 'bike' : 'walk'; p.ph += dt * sp * (wheels ? .9 : 2.9); }
+        else if (p.path) { const q = p.path[p.k], dx = q[0] - p.x, dz = q[1] - p.z, d = Math.hypot(dx, dz), last = p.k === p.path.length - 1, wheels = p.fast && !w.walkOnly(p.x, p.z); sp = wheels ? 9 : 2.3; { const e = Math.hypot(eye.x - p.x, eye.z - p.z); if (e > 170) sp *= wheels ? 7 : 5; } if (d < (last ? .3 : 2.2)) { if (last) p.path = null; else p.k++; } else { const m = Math.min(d, sp * dt); p.x += dx / d * m; p.z += dz / d * m; p.ry = turn(p.ry, Math.atan2(dx, dz), dt * 5); if (Math.hypot(eye.x - p.x, eye.z - p.z) < 300) { pos.x = p.x; pos.z = p.z; pos.y = p.y + .2; w.collide(pos, .35); p.x = pos.x; p.z = pos.z; } } act = wheels && !w.walkOnly(p.x, p.z) ? 'bike' : 'walk'; p.ph += dt * sp * (wheels ? .9 : 2.9); }
         else if (p.goal.live) { const q = p.goal.live(), dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); act = q.act; if (q.slide) { const m = Math.min(1, dt * 3); p.x += dx * m; p.z += dz * m; p.ry = turn(p.ry, q.ry, dt * 5); } else if (d > (p.mv ? .25 : 1)) { p.mv = 1; const m = Math.min(d, (d > 6 ? 7.5 : q.sp) * dt); p.x += dx / d * m; p.z += dz / d * m; p.ry = turn(p.ry, Math.atan2(dx, dz), dt * 8); act = d > 1.2 || q.sp > 4 ? 'run' : 'walk'; sp = q.sp; p.ph += dt * (4 + sp * 1.2); } else { p.mv = 0; p.ry = turn(p.ry, q.ry, dt * 7); } }
         else { p.ry = turn(p.ry, p.goal.ry, dt * 4); if (dm < 5 && act === 'idle') { act = dm < 3.5 ? 'wave' : 'idle'; p.ry = turn(p.ry, Math.atan2(me.x - p.x, me.z - p.z), dt * 5); } }
         p.y = w.groundAt(p.x, p.z, (first ? 1e9 : p.y + .6)); const wl = w.waterAt(p.x, p.z); if (wl - p.y > 1.1) { p.y = wl - 1.18; if (act !== 'sit') act = 'swim'; } p.hidden = s === 'home' && !p.path; p.doing = p.talk > 0 ? 'Talking to you' : p.path ? (act === 'bike' ? 'Cycling' : 'Walking') + (p.goal.ev ? ' to the ' + p.goal.ev.name.toLowerCase() : s === 'work' ? ' to work' : s === 'home' || s === 'garden' ? ' home' : '') : p.goal.ev ? (act === 'watch' || act === 'cheer' && p.goal.pl === undefined ? 'Watching the match' : act === 'guitar' ? 'Playing the guitar' : act === 'dance' ? 'Dancing by the fire' : p.goal.ev.doing) : p.hidden ? 'Asleep' : s === 'work' ? DOES[p.job] : s === 'garden' ? 'In the garden' : p.goal.k ? FUN[p.goal.k] : 'Looking around'; p.act = act; crowd.pose(p.i, act, p.ph, 1, t, look); const bk = act === 'bike'; crowd.place(p.i, p.x, p.y + (act === 'sit' || act === 'eat' ? .02 : 0), p.z, p.ry, p.hidden ? 0 : p.size); if (bk) { Eu.set(0, p.ry, 0); M.compose(V.set(p.x, p.y, p.z), Q.setFromEuler(Eu), O.set(1, 1, 1)); bikes.setMatrixAt(nb++, M); }
