@@ -61,20 +61,28 @@ vec3 rockSide(float l,vec3 q,vec3 dx,vec3 dy,vec3 bw,float s,out vec3 nn){ vec3 
   float g=dot(rc,vec3(.33)); rc=mix(vec3(g),rc,des>.3?.38:.45); rc=pow(rc*3.2,vec3(1.25))/3.2; float band=sin(vW.y*(des>.3?.45:.16)+n1*7.+n2*(des>.3?4.:1.5))*.5+.5; rc*=mix(.82,1.16,band*.6+.2+n3*.2); if(des<.3){ float ly=vW.y+n1*26.+n2*5., st=vn(vec2(ly*.55,n1*3.)), cr=vn(vec2((p.x*.8+p.y*.6)*.13+n2*2.2+n1*9.+sin(vW.y*.07)*.5,(p.y*.8-p.x*.6)*.13+ly*.05)); rc*=mix(1.,mix(.72,1.16,smoothstep(.2,.75,st)),.35+.65*smoothstep(.35,.65,n1))*mix(1.,mix(.66,1.14,smoothstep(.2,.6,cr)),smoothstep(.28,.6,slope)); } vec3 tint=des>.3?mix(vec3(1.25,1.02,.84),vec3(1.5,1.28,1.05),band):mix(vec3(1.70,1.72,1.80),vec3(1.95,1.88,1.74),warm); rc*=tint;
   float mossy=smoothstep(.40,.66,n1+n3*.14+(n2-.5)*.2)*(1.-des)*smoothstep(.70,.34,slope)*(1.-smoothstep(230.,350.,vW.y)); rc=mix(rc,vec3(.075,.105,.032)*(.7+n3*.7),mossy*.8); col=mix(col,rc,rk); tn=mix(tn,rn*1.25,rk); }
  float snow=smoothstep(330.,410.,vW.y+(n1-.5)*150.+(n2-.5)*50.+(n3-.5)*14.)*(1.-smoothstep(.38,.58,slope)); col=mix(col,vec3(.80,.86,.93),snow); tn*=1.-snow*.75;
- // beach sand: wind ripples, golden dry crests and a darker damp band by the water
- float sandW=clamp(b.y*2.6,0.,1.)*smoothstep(.25,.6,nt.b);
+ // Unified sand mask: beach and desert map weights plus the exposed low-shore blend.
+ // Keep this rule and the constants in sync with sandWeight() in src/sand.js.
+ float sandW=clamp(b.y*2.6+a.b*1.6+shore*max(0.,1.-b.y-a.b),0.,1.)*smoothstep(.25,.6,nt.b);
  if(sandW>.01){
   float wet=1.-smoothstep(.12,1.35,vW.y+n2*1.1);
-  float ph=vW.x*1.15+vW.z*.22+sin(vW.z*.5)*2.+n1*9.;
-  float rip=sin(ph), rip2=sin(vW.x*.32-vW.z*1.05+n2*5.+n1*4.);
-  float dune=smoothstep(.35,.9,rip*.55+rip2*.45);
-  vec3 dry=mix(C(152.,120.,74.),C(198.,164.,106.),.5+.5*n3);
-  col=mix(col,col*mix(vec3(1.09,1.03,.90),vec3(1.25,1.12,.88),dune),sandW*.6);
-  col=mix(col,dry*(.9+.16*n2)*(.86+.28*nearF),sandW*.13);
-  col=mix(col,col*vec3(.61,.55,.49),wet*sandW*.72);
-  float spark=pow(vn(p*47.+tn.xz*3.),9.)*dune;
-  col+=vec3(1.,.92,.72)*spark*sandW*.55;
-  tn.xz+=vec2(cos(ph),cos(vW.x*.32-vW.z*1.05+n2*5.+.5)*.55)*sandW*.62*nearF;
+  float wx=vW.x+fbm(p*.009)*5., wz=vW.z+fbm(p*.009+31.)*5.;
+  float ph=wx*.82+wz*.19+sin(wz*.34)*1.8;
+  float rip=sin(ph), rip2=sin(wx*.27-wz*.82+fbm(p*.018)*2.);
+  float dune=smoothstep(.30,.88,rip*.62+rip2*.38);
+  float grain=vn(p*4.8+vec2(n1*13.,n2*11.)), grit=vn(p*31.+vec2(n2*19.,n1*17.));
+  float drift=fbm(p*.055+11.);                     // broad, never-repeating colour patches
+  vec3 dry=mix(C(150.,117.,72.),C(197.,161.,101.),.42+.42*n3)*(.93+.14*drift);
+  float desert=smoothstep(.16,.42,a.b);
+  dry=mix(dry,dry*vec3(1.1,.94,.75),desert*.42);
+  col=mix(col,dry*(.94+.10*grain)*(1.+(.085*dune-.035)*(1.-wet)),sandW*.84);
+  // Fine grains close up, wind ripple normals at two scales, broad drift at distance.
+  float detail=nearF*(grain*.035+grit*.026);
+  col*=1.+sandW*detail;
+  col=mix(col,col*vec3(.60,.54,.48),wet*sandW*.68);
+  float glint=pow(max(0.,grit),9.)*dune*(1.-wet);
+  col+=vec3(1.,.92,.72)*glint*sandW*.16;
+  tn.xz+=vec2(cos(ph)+cos(wx*5.3+wz*1.15+n2*2.8)*.5*nearF,cos(wx*.27-wz*.82+.4)*.5+cos(wx*2.1-wz*3.4+n1*3.6+1.2)*.3*nearF)*sandW*(.18+.26*nearF);
  }
  col*=mix(1.,.45,smoothstep(.0,.8,can)*(1.-.62*nearF)); col*=mix(1.,.72,shore*smoothstep(1.3,.1,vW.y)*step(.0,vW.y));
  if(vW.y<.1){ vec3 bed=mix(col*.8,C(58.,84.,60.),smoothstep(.5,.72,fbm(p*.03+9.))*smoothstep(-1.,-5.,vW.y)); col=bed*mix(1.,.40,smoothstep(-3.,-28.,vW.y)); }
