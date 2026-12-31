@@ -241,7 +241,7 @@ export function makeSand(U, scene, places, opts = {}) {
   }
 
   // ------------------------------------------------------------ footprints and tyre tracks
-  const NF = 720, NT = 1024;
+  const NF = 720, NT = 4096;
   const footTex = makeFootTex(), tireTex = makeTireTex();
   const decalMat = map => new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
   const plane = new THREE.PlaneGeometry(1, 1); plane.rotateX(-PI / 2);
@@ -465,20 +465,25 @@ export function makeSand(U, scene, places, opts = {}) {
         if ((onS || nearCastle) && speed > 1.7) vehicleHit(v, p.x, p.z, p.y, ux, uz, speed, bike);
         const sandTravel = onS && W.heightAt(p.x, p.z) > W.waterAt(p.x, p.z) - .2;
         if (isSand(p.x, p.z)) {
-          st.acc += moved;
-          const STEP = .52, LEN = .64;
-          while (st.acc >= STEP) {
-            st.acc -= STEP;
-            const t = clamp(1 - st.acc / moved, 0, 1), ix = st.x + dx * t, iz = st.z + dz * t;
-            if (!isSand(ix, iz)) continue;
-            const py = W.heightAt(ix, iz);
-            if (W.waterAt(ix, iz) > py - .03) continue;
-            rightV.set(uz, 0, -ux);
-            const lift = bike ? 1 : 2;
-            if (bike) stampDecal(tires, tireIdx, ix, iz, ux, uz, .12, LEN * .85, .036, 0, lift);
-            else {
-              stampDecal(tires, tireIdx, ix + rightV.x * .84, iz + rightV.z * .84, ux, uz, .21, LEN, .036, 0, lift);
-              stampDecal(tires, tireIdx, ix - rightV.x * .84, iz - rightV.z * .84, ux, uz, .21, LEN, .036, 0, lift + 1);
+          // Check if vehicle is airborne - if wheels are off the ground, don't stamp
+          const groundY = W.heightAt(p.x, p.z);
+          const airborne = p.y - groundY > 1.0;
+          if (!airborne) {
+            st.acc += moved;
+            const STEP = .52, LEN = .85;
+            while (st.acc >= STEP) {
+              st.acc -= STEP;
+              const t = clamp(1 - st.acc / moved, 0, 1), ix = st.x + dx * t, iz = st.z + dz * t;
+              if (!isSand(ix, iz)) continue;
+              const py = W.heightAt(ix, iz);
+              if (W.waterAt(ix, iz) > py - .03) continue;
+              rightV.set(uz, 0, -ux);
+              const lift = bike ? 1 : 2;
+              if (bike) stampDecal(tires, tireIdx, ix, iz, ux, uz, .16, LEN * .9, .045, 0, lift);
+              else {
+                stampDecal(tires, tireIdx, ix + rightV.x * 1.0, iz + rightV.z * 1.0, ux, uz, .28, LEN, .045, 0, lift);
+                stampDecal(tires, tireIdx, ix - rightV.x * 1.0, iz - rightV.z * 1.0, ux, uz, .28, LEN, .045, 0, lift + 1);
+              }
             }
           }
         }

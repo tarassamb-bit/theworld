@@ -34,7 +34,8 @@ export const mine = {
   chamberR: 8,
   chamberH: 8,
   timberStep: 3,
-  levelFloor(lv) { return this.y - lv; },
+  levelDepth(lv) { return lv; },                    // depth of level floor
+  levelFloor(lv) { return this.y - lv; },          // absolute Y of level floor
   toLocal(x,z,y) {
     const u = (x-mx)*Math.cos(this.yaw)-(z-mz)*Math.sin(this.yaw);
     const v = (mx-x)*Math.sin(this.yaw)+(mz-z)*Math.cos(this.yaw);
@@ -46,31 +47,37 @@ export const mine = {
              this.z-u*Math.sin(this.yaw)-v*Math.cos(this.yaw),
              this.y-w ];
   },
-  inShaft(u,v,w) { return u*u+v*v < this.shaftR*this.shaftR && w >= 0 && w <= this.levels[3]; },
+  // All checks in DEPTH coordinates (w = depth below surface)
+  inShaft(u,v,w) { return u*u+v*v < this.shaftR*this.shaftR && w >= 0 && w <= this.levels[3] + this.driftH; },
   inDrift(u,v,w,L) {
-    const fl=this.levelFloor(L), top=fl+this.driftH;
-    return w>=fl-.5 && w<=top+.5 && Math.abs(u)<=this.driftW && v>=-120 && v<=120;
+    const top = L - this.driftH - .5, bot = L + .5;
+    return w >= top && w <= bot && Math.abs(u) <= this.driftW && v >= -120 && v <= 120;
   },
   inXcut(u,v,w,L,V) {
-    const fl=this.levelFloor(L), top=fl+this.xcutH;
-    return w>=fl-.5 && w<=top+.5 && Math.abs(v-V)<=this.xcutW && Math.abs(u)<=50;
+    const top = L - this.xcutH - .5, bot = L + .5;
+    return w >= top && w <= bot && Math.abs(v-V) <= this.xcutW && Math.abs(u) <= 50;
   },
   inChamber(u,v,w,L,V,S) {
-    const fl=this.levelFloor(L), top=fl+this.chamberH;
-    const uc=S*(50+this.chamberR), vc=V;
-    return w>=fl-.5 && w<=top+.5 && Math.abs(u-uc)<=this.chamberR && Math.abs(v-vc)<=this.chamberR;
+    const top = L - this.chamberH - .5, bot = L + .5;
+    const uc = S*(50+this.chamberR), vc = V;
+    return w >= top && w <= bot && Math.abs(u-uc) <= this.chamberR && Math.abs(v-vc) <= this.chamberR;
   },
   floorAt(u,v,w) {
+    // Shaft: return the level floor at or just below w
     if (u*u+v*v < this.shaftR*this.shaftR) {
-      for (const L of this.levels) { const fl=this.levelFloor(L); if (w>=fl-.5 && w<=fl+this.driftH+.5) return fl; }
+      for (let i=this.levels.length-1; i>=0; i--) {
+        const L = this.levels[i];
+        if (w >= L - this.driftH - .5) return this.levelFloor(L);
+      }
       return this.levelFloor(0);
     }
+    // Drifts, cross-cuts, chambers
     for (let li=0; li<this.levels.length; li++) {
-      const L=this.levels[li], fl=this.levelFloor(L);
+      const L = this.levels[li];
       if (this.inDrift(u,v,w,L) || this.inXcut(u,v,w,L,0) ||
           [30,60,90,-30,-60,-90].some(V=>this.inXcut(u,v,w,L,V)) ||
           [30,60,90,-30,-60,-90].some(V=>this.inChamber(u,v,w,L,V,-1) || this.inChamber(u,v,w,L,V,1))) {
-        return fl;
+        return this.levelFloor(L);
       }
     }
     return null;

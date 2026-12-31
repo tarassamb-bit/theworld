@@ -5,6 +5,8 @@ import { Kit, mesh, box, cyl, cone, ball, orb, dome, ring, lathe, slab, vault, p
 import { makeRoundabouts } from './roundabouts.js';
 import { makeCenter, fountainWater } from './center.js';
 import { makeVillage } from './village.js';
+import { beachSet } from './beach.js';
+import { addSeawallSegment, addWatchtower, addLighthouseClassic, addLighthouseBay, makeLighthouseBeam } from './coast.js';
 const { map, heightAt: Y, D } = w, PI = Math.PI;
 export const CART_START = [0, 5, .6];
 export const SQUARE = map(572, 512), SQUARE_R = 40;
@@ -529,19 +531,23 @@ export function buildPlaces(U, scene) {
 
   // ---------------------------------------------------------- sea walls and watchtowers
   { const k = new Kit(), P = D.wall, S = [0]; for (let i = 1; i < P.length; i++) S.push(S[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); const len = S.at(-1), pt = s => { let i = 1; while (i < S.length - 1 && S[i] < s) i++; const t = (s - S[i - 1]) / (S[i] - S[i - 1]); return [w.lerp(P[i - 1][0], P[i][0], t), w.lerp(P[i - 1][1], P[i][1], t)]; };
-    for (const [a, b] of [[0, .295], [.355, .645], [.705, 1]]) { const n = Math.round((b - a) * len / 11); for (let i = 0; i < n; i++) { const p = pt((a + (b - a) * i / n) * len), q = pt((a + (b - a) * (i + 1) / n) * len), x = (p[0] + q[0]) / 2, z = (p[1] + q[1]) / 2, l = Math.hypot(q[0] - p[0], q[1] - p[1]) + .3, ry = Math.atan2(-(q[1] - p[1]), q[0] - p[0]); k.push(x, 0, z, ry); k.box('#e4dccf', 0, -16, 0, l, 18.6, 7); k.box('#f5efe4', 0, 2.6, 0, l, .25, 7.6); k.box('#f5efe4', 0, 2.8, -3.2, l, .9, .7); k.pop(); w.addBox(x, z, l / 2, 3.6, ry, -16, 2.6); w.addDeck(x, z, l / 2, 3.8, ry, 2.86); for (const s of [-1, 1]) for (let j = 0; j < 5; j++) { const [c, d] = at(x, z, ry, (R() - .5) * l, s * (5 + R() * 3.4)); rockAt(k, c, -1.2 + R() * 1.6, d, 1.2 + R() * 1.4, R() < .5 ? '#8f8790' : '#a59ca0'); } if (i % 3 === 1) { k.cyl(DARK, x, 2.8, z + 2.6, .07, 2.8, { n: 5 }); k.add(orb(8), '#ffe6b0', x, 5.7, z + 2.6, .22, .22, .22, { g: 1.4 }); } }
+    for (const [a, b] of [[0, .295], [.355, .645], [.705, 1]]) { const n = Math.round((b - a) * len / 11); for (let i = 0; i < n; i++) { const p = pt((a + (b - a) * i / n) * len), q = pt((a + (b - a) * (i + 1) / n) * len), x = (p[0] + q[0]) / 2, z = (p[1] + q[1]) / 2, l = Math.hypot(q[0] - p[0], q[1] - p[1]) + .3, ry = Math.atan2(-(q[1] - p[1]), q[0] - p[0]); k.push(x, 0, z, ry); addSeawallSegment(k, { l, seed: i * 7 + Math.round(a * 100) }); k.pop(); w.addBox(x, z, l / 2, 3.6, ry, -16, 2.6); w.addDeck(x, z, l / 2, 3.8, ry, 2.86); for (const s of [-1, 1]) for (let j = 0; j < 5; j++) { const [c, d] = at(x, z, ry, (R() - .5) * l, s * (5 + R() * 3.4)); rockAt(k, c, -1.2 + R() * 1.6, d, 1.2 + R() * 1.4, R() < .5 ? '#8f8790' : '#a59ca0'); } if (i % 3 === 1) { k.cyl(DARK, x, 2.8, z + 2.6, .07, 2.8, { n: 5 }); k.add(orb(8), '#ffe6b0', x, 5.7, z + 2.6, .22, .22, .22, { g: 1.4 }); } }
       for (const e of [a, b]) if (e > 0 && e < 1) { const [x, z] = pt(e * len); k.cyl(e === a ? '#e2725b' : '#4f9d8f', x, 2.6, z, .9, 3.4, { n: 12, top: .7 }); k.add(orb(10), e === a ? '#ff8a70' : '#7ff0c0', x, 6.4, z, .5, .5, .5, { g: 1.7 }); w.addPole(x, z, 1, 2, 7); } }
-    for (const [mx, my] of [[464, 286], [642, 284]]) { const [x, z] = map(mx, my), y = Y(x, z); w.reserve(x, z, 8); k.push(x, y, z); k.add(lathe([[4.3, -4], [3.9, 0], [3.1, 9], [3.2, 12.5], [4.4, 13.6], [4.4, 14.1], [0, 14.1]], 14), '#f0e6d4', 0, 0, 0, 1, 1, 1, { dark: .22 }); for (let i = 0; i < 14; i++) k.box('#f0e6d4', Math.cos(i / 14 * 6.283) * 4.15, 14, Math.sin(i / 14 * 6.283) * 4.15, .9, .95, .9, { r: [0, -i / 14 * 6.283, 0] }); k.cyl('#fffaf0', 0, 14.1, 0, 2, 2.6, { n: 14 }); k.cyl(GLASS, 0, 14.9, 0, 2.05, 1.2, { n: 14, g: 1 }); k.add(lathe([[2.9, 16.4], [2.7, 17], [1, 19.8], [.12, 21.6], [0, 23.5]], 14), '#7a5cc0', 0, 0, 0); k.beam('#fffaf0', [0, 22, 0], [0, 26, 0], .06); k.add(box(), '#e2725b', 1, 25.3, 0, 1.9, 1.1, .05); door(k, 0, 0, 3.95, 0, '#7a5cc0'); for (const [a, h] of [[2, 5], [4.3, 8], [.4, 10.5], [3.1, 3]]) window_(k, Math.sin(a) * (3.85 - h * .085), h, Math.cos(a) * (3.85 - h * .085), a, .45); k.pop(); w.addPole(x, z, 4, y - 4, y + 13.8); w.addDeck(x, z, 3.1, 3.1, 0, y + 14.1); spot('guard', x, z + 7, 0); }
+    for (const [mx, my, kind] of [[464, 286, 'watch'], [642, 284, 'bay']]) { const [x, z] = map(mx, my), y = Y(x, z); w.reserve(x, z, 8); k.push(x, y, z);
+      if (kind === 'bay') { const g = addLighthouseBay(k, { seed: 5 }); k.pop(); w.addPole(x, z, g.poleR, y - 4, y + g.wallTop); w.addDeck(x, z, g.deckR, g.deckR, 0, y + g.deckY); const bm = makeLighthouseBeam(U); bm.position.set(x, y + g.lightY, z); group.add(bm); spin.push([bm, 'y', .38]); spot('light', x + 5, z + 5, 1); spot('guard', x + 2, z + 9, 0); }
+      else { const g = addWatchtower(k, { seed: 2 }); k.pop(); w.addPole(x, z, g.poleR, y - 4, y + g.wallTop); w.addDeck(x, z, 3.1, 3.1, 0, y + g.deckY); spot('guard', x, z + 7, 0); }
+    }
     out(k); }
 
   // ---------------------------------------------------------- lighthouse
-  let beam; { const k = new Kit(), [x, z] = map(1090, 215), y = Y(x, z); w.reserve(x, z, 11); k.push(x, y, z); k.add(lathe([[5.4, -4], [5.2, .5], [4.3, .6], [3.9, 7], [3.3, 14], [2.9, 21], [3, 22.4], [4.1, 23.2], [4.1, 23.6], [0, 23.6]], 24), '#fffaf0', 0, 0, 0, 1, 1, 1, { dark: .15 }); k.add(lathe([[4.02, 6], [3.5, 12.2]], 24), '#e5483f', 0, 0, 0, 1.02, 1, 1.02); k.add(lathe([[3.26, 15.6], [2.98, 20]], 24), '#e5483f', 0, 0, 0, 1.02, 1, 1.02); k.cyl(GLASS, 0, 23.6, 0, 2, 3, { n: 14, g: .5 }); k.add(orb(12), '#ffe9a8', 0, 25.1, 0, .9, 1.1, .9, { g: 2 }); for (let i = 0; i < 7; i++) k.cyl(DARK, Math.cos(i * .9) * 2.03, 23.6, Math.sin(i * .9) * 2.03, .07, 3, { n: 4 }); k.add(lathe([[2.7, 26.5], [2.5, 27], [1.2, 28.4], [.2, 29.2], [0, 30.6]], 18), '#e5483f', 0, 0, 0); k.add(ring(.02, 24), DARK, 0, 24.7, 0, 3.95, 3.95, 3.95, { r: [PI / 2, 0, 0] }); for (let i = 0; i < 16; i++) k.cyl(DARK, Math.cos(i * .3927) * 3.95, 23.6, Math.sin(i * .3927) * 3.95, .04, 1.1, { n: 4 }); door(k, 0, .5, 4.35, 0, '#e5483f'); for (const [a, h] of [[2, 4.4], [4, 13.6], [0, 21], [1, 13.6]]) window_(k, Math.sin(a) * (4.2 - h * .055), h, Math.cos(a) * (4.2 - h * .055), a, .4); k.pop(); w.addPole(x, z, 4.6, y - 4, y + 23.3); w.addDeck(x, z, 2.9, 2.9, 0, y + 23.6);
+  let beam; { const k = new Kit(), [x, z] = map(1090, 215), y = Y(x, z); w.reserve(x, z, 11); k.push(x, y, z); const lh = addLighthouseClassic(k); k.pop(); w.addPole(x, z, lh.poleR, y - 4, y + lh.wallTop); w.addDeck(x, z, lh.deckR, lh.deckR, 0, y + lh.deckY);
     const hx = x - 13, hz = z + 8; k.push(hx, w.gradeSite(hx, hz, 7) + .18, hz, .5); HOUSES[0](k, '#f4eee3', TILE[0], '#a5544e'); k.pop(); w.addPole(hx, hz, 4.2, y - 4, y + 6); w.reserve(hx, hz, 8); bench(k, x + 8, Y(x + 8, z - 3), z - 3, 1.9); spot('light', x + 6, z + 5, 1); out(k); start.bikes.push([x - 4, z + 11, .4]);
-    const g = new THREE.CylinderGeometry(1, 34, 520, 20, 1, true); g.translate(0, -260, 0); g.rotateX(-PI / 2 + .02); beam = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { n: U.night }, vertexShader: 'varying float d; void main(){ d=uv.y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying float d; uniform float n; void main(){ gl_FragColor=vec4(vec3(1.,.88,.6)*n*.17*d*d,1.); }' })); beam.position.set(x, y + 25.1, z); group.add(beam); spin.push([beam, 'y', .45]); }
+    beam = makeLighthouseBeam(U); beam.position.set(x, y + lh.lightY, z); group.add(beam); spin.push([beam, 'y', .45]); }
 
   // ---------------------------------------------------------- wind and sun power
   { const k = new Kit(); for (const [mx, my] of [[956, 408], [1006, 348], [1050, 300]]) { const [x, z] = map(mx, my), y = Y(x, z); w.reserve(x, z, 5); k.add(lathe([[2.4, -3], [1.9, .3], [1.25, .5], [.75, 40], [0, 40.2]], 14), '#f7f9fa', x, y, z); k.add(orb(12), '#f7f9fa', x, y + 40.4, z - .8, 1.05, 1, 2.6); w.addPole(x, z, 1.6, y - 3, y + 38); const b = new Kit(); b.add(orb(10), '#e2725b', 0, 0, .2, .75, .75, 1.1); for (let i = 0; i < 3; i++) { const g = lathe([[.15, 0], [.62, 2.4], [.42, 9], [.12, 17], [0, 17.4]], 8); b.m = new THREE.Matrix4().makeRotationZ(i * 2.0944); b.add(g, '#fbfcfd', 0, 0, 0, 1.25, 1, .26, { r: [0, .4, 0] }); b.add(g, '#e2725b', 0, 14.4, 0, .9, .16, .24); } const m = mesh(b, U); m.position.set(x, y + 40.4, z + 1.9); group.add(m); spin.push([m, 'z', .8 + R() * .3]); }
     const [x, z] = map(726, 556); w.reserve(x, z, 36); for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) { const a = x - 24 + i * 9.4, b = z - 17 + j * 10.5, y = Y(a, b); k.cyl(METAL, a, y - .5, b, .12, 2.5, { n: 6 }); solar(k, a, y + 2.1, b, 7.6, 4.2, .5); solid(a, b, 0, 0, 0, 3.4, 1.4, y, y + 1.6); } const hx = x + 26, hz = z + 25, hy = w.gradeSite(hx, hz, 4) + .1; k.push(hx, hy, hz, 2.5); k.add(slab(6, 4, 1, 3, .1), '#e6eef4', 0, -.6, 0); k.add(slab(6.6, 4.6, 1.2, .3, .1), '#4f9d8f', 0, 2.35, 0); for (const q of [-1.6, 0, 1.6]) k.add(slab(1, .1, .1, 1.6, .02), '#7ff0c0', q, .3, 2.02, 1, 1, 1, { g: 1.25 }); k.pop(); solid(hx, hz, 2.5, 0, 0, 3, 2, hy, hy + 3); w.reserve(hx, hz, 5); spot('power', x + 20, z + 28, 1); spot('power', x - 14, z + 24, 3); out(k); }
+
 
 
   // ---------------------------------------------------------- mine
@@ -550,27 +556,28 @@ export function buildPlaces(U, scene) {
     const stone='#4a4042', woodD='#7a5d4a', woodL='#9c7a5a', rail='#3a3530', lantern='#ffd480';
     const goldCol='#ffd700', coalCol='#1a1a1a';
     w.reserve(x,z,25);
+    // Kit origin at surface (x, y, z). Local Y: 0=surface, negative=underground.
     k.push(x,y,z,ry);
-    // ----- Surface: headframe over shaft
-    const hf=y+1.5;
+    // ----- Surface: headframe over shaft (positive local Y)
+    const hf=1.5;
     for (const sign of [-1,1]) {
-      k.box(woodD,sign*3.5,hf-1,z, .4,18,.4);                    // legs
+      k.box(woodD,sign*3.5,hf-1,0, .4,18,.4);                    // legs
       k.box(woodD,0,hf+16,sign*3.5, 3.5,.4,.4);                 // top beams
-      k.box(woodD,sign*3.5,hf+8,z, .4,8,.4, {r:[0,0,sign*.35]}); // diagonal braces
+      k.box(woodD,sign*3.5,hf+8,0, .4,8,.4, {r:[0,0,sign*.35]}); // diagonal braces
     }
-    k.cyl(METAL,0,hf+18.5,z, .6,1.5, {n:12});                  // sheave wheel
-    k.cyl(METAL,0,hf+17.5,z, .35,1, {n:12});
-    k.add(orb(8), lantern, 0, hf+19.5, z, .8, .8, .8, {g:2});   // beacon light
+    k.cyl(METAL,0,hf+18.5,0, .6,1.5, {n:12});                  // sheave wheel
+    k.cyl(METAL,0,hf+17.5,0, .35,1, {n:12});
+    k.add(orb(8), lantern, 0, hf+19.5, 0, .8, .8, .8, {g:2});   // beacon light
     // headframe roof
     k.add(slab(7,7,.5,1,.1), '#2a2522', 0, hf+18, 0);
     w.addPole(x,z, .15, y, y+20);
     // ----- Shaft: vertical cylinder with ladder & platforms at each level
     const shaftR=3, shaftDepth=80;
-    for (let d=0; d<=shaftDepth; d+=1.2) {                     // shaft lining
-      k.cyl(stone, 0, y-d, 0, shaftR+.1, 1.2, {n:12, t:4});
+    for (let d=0; d<=shaftDepth; d+=1.2) {                     // shaft lining (local Y = -d)
+      k.cyl(stone, 0, -d, 0, shaftR+.1, 1.2, {n:12, t:4});
     }
     for (let L of m.levels) {                                   // level stations
-      const fl = y - L;
+      const fl = -L;                                           // local Y = -depth
       k.cyl(stone, 0, fl-.2, 0, shaftR, .4, {n:12, t:4});     // station floor ring
       // ladder rungs on shaft wall
       for (let a=0; a<4; a++) {
@@ -581,22 +588,21 @@ export function buildPlaces(U, scene) {
     // ----- Main drifts & cross-cuts on 4 levels
     const driftW=m.driftW, driftH=m.driftH, xcutW=m.xcutW, xcutH=m.xcutH;
     const chamberR=m.chamberR, chamberH=m.chamberH, step=m.timberStep;
-    // Precompute vein colors
-    const veinGold = (v) => v.ore==='gold' ? goldCol : coalCol;
     // For each level
     for (let li=0; li<m.levels.length; li++) {
-      const L=m.levels[li], fl=y-L;
+      const L=m.levels[li], fl = -L;                           // local Y = -depth
+      const flAbs = y + fl;                                    // absolute world Y
       // --- Main haulage drift (E-W along mine axis)
       const buildDrift = (u0,u1,v0,v1, halfW, halfH, name) => {
         const len = v1-v0, mid = (v0+v1)/2;
-        // Floor (flat per level)
+        // Floor (flat per level) at local Y = fl
         k.add(box(), '#2d2824', 0, fl-.3, -mid, halfW*2, .6, len, {t:4});
-        // Ceiling
+        // Ceiling at local Y = fl + halfH
         k.add(box(), '#1e1a18', 0, fl+halfH+.3, -mid, halfW*2+.4, .6, len+.4, {t:4});
         // Side walls
         for (const sign of [-1,1]) {
           k.box(stone, sign*(halfW+.3), fl-.5, -mid, .6, halfH+1, len, {t:4});
-          solid(x,z,ry, sign*(halfW+.3), -mid, .3, len/2, y+fl-.5, y+fl+halfH+.5);
+          solid(x,z,ry, sign*(halfW+.3), -mid, .3, len/2, flAbs-.5, flAbs+halfH+.5);
         }
         // Timber sets every 'step' metres
         for (let v=v0; v<=v1; v+=step) {
@@ -604,7 +610,7 @@ export function buildPlaces(U, scene) {
           for (const sign of [-1,1]) {
             k.box(woodD, sign*(halfW-.2), h-.2, -v, .35, halfH+.4, .35);
             k.beam(woodD, [sign*(halfW-.2), h+halfH-.3, -v], [sign*(halfW/2), h+halfH-.8, -v], .15, {n:4});
-            solid(x,z,ry, sign*(halfW-.2), -v, .18, .18, y+h-.3, y+h+halfH);
+            solid(x,z,ry, sign*(halfW-.2), -v, .18, .18, flAbs-.3, flAbs+halfH);
           }
           k.box(woodD, 0, h+halfH-.1, -v, halfW*1.8, .35, .35);
           // Hanging lantern on center beam
@@ -641,16 +647,16 @@ export function buildPlaces(U, scene) {
         for (const side of [-1,1]) {
           const uc = side*(50+chamberR), vc = V;
           const cx = uc, cz = -vc;
-          // Chamber floor
+          // Chamber floor at local Y = fl
           k.add(box(), '#2d2824', cx, fl-.3, cz, chamberR*2, .6, chamberR*2, {t:4});
-          // Chamber ceiling (arched)
+          // Chamber ceiling (arched) at local Y = fl + chamberH
           k.add(slab(chamberR*2+.4, chamberR*2+.4, 1, 1, .15), '#1e1a18', cx, fl+chamberH+.3, cz, 1,1,1,{t:4});
           // Chamber walls
           for (const sign of [-1,1]) {
             k.box(stone, cx+sign*(chamberR+.3), fl-.5, cz, .6, chamberH+1, chamberR*2, {t:4});
             k.box(stone, cx, fl-.5, cz+sign*(chamberR+.3), chamberR*2, chamberH+1, .6, {t:4});
-            solid(x,z,ry, cx+sign*(chamberR+.3), cz, .3, chamberR, y+fl-.5, y+fl+chamberH+.5);
-            solid(x,z,ry, cx, cz+sign*(chamberR+.3), chamberR, .3, y+fl-.5, y+fl+chamberH+.5);
+            solid(x,z,ry, cx+sign*(chamberR+.3), cz, .3, chamberR, flAbs-.5, flAbs+chamberH+.5);
+            solid(x,z,ry, cx, cz+sign*(chamberR+.3), chamberR, .3, flAbs-.5, flAbs+chamberH+.5);
           }
           // Timber posts in chamber corners
           for (const sx of [-1,1]) for (const sz of [-1,1]) {
@@ -689,7 +695,7 @@ export function buildPlaces(U, scene) {
           k.add(cyl(10), DARK, a, h+.455, -v+b, .26, .12, .26, {r:[0,0,PI/2]});
         // Ore load
         for (let i=0;i<9;i++) k.add(ball(0), i%3?stone:goldCol, (i%3-1)*.44, h+1.48, -v+(Math.floor(i/3)-1)*.65, .28,.28,.28);
-        solid(x,z,ry, 0, -v, .75, 1.1, y+h, y+h+1.6);
+        solid(x,z,ry, 0, -v, .75, 1.1, flAbs, flAbs+1.6);
       }
     }
     // ----- Surface buildings at shaft collar: shed, ore bin, blacksmith
@@ -729,7 +735,7 @@ export function buildPlaces(U, scene) {
 
   // ---------------------------------------------------------- bridge, beaches
   { const k = new Kit(); for (const [x0, z0, x1, z1, top, hw] of D.bridges) { const x = (x0 + x1) / 2, z = (z0 + z1) / 2, l = Math.hypot(x1 - x0, z1 - z0) + 8, ry = Math.atan2(x1 - x0, z1 - z0); k.push(x, top, z, ry); const n = Math.round(l / .8); for (let i = 0; i < n; i++) k.box(WOOD[i % 3], 0, -.2, -l / 2 + (i + .5) * l / n, hw * 2, .26, l / n * .94); for (const s of [-1, 1]) { k.box('#8a6242', s * hw * .8, -.7, 0, .5, .5, l); for (let i = 0; i <= 8; i++) k.box(WOOD[0], s * (hw - .15), 0, -l / 2 + i * l / 8, .2, 1.15, .2); k.box(WOOD[2], s * (hw - .15), 1.1, 0, .28, .12, l); k.box(WOOD[2], s * (hw - .15), .55, 0, .1, .1, l); solid(x, z, ry, s * (hw + .05), 0, .15, l / 2, top - .5, top + 1.2); for (const q of [-.3, .3]) k.cyl(STONE, s * hw * .6, -8, q * l * .6, .75, 7.6, { n: 9 }); } k.pop(); w.addDeck(x, z, hw, l / 2, ry, top + .06); }
-    const beach = (mx, my, n) => { for (let i = 0; i < n; i++) { const [x, z] = map(mx + (R() - .5) * 50, my + (R() - .5) * 26), y = Y(x, z); if (y < 1 || y > 3.6 || w.matAt(x, z) !== w.BEACH || w.riverDist(x, z) < 24 || !w.isFree(x, z, 3) || w.roadAt(x, z)) continue; w.reserve(x, z, 3); const c = pick(ROOFS), ry = R() * 6; k.push(x, y, z, ry); k.cyl('#fffaf0', 0, -.4, 0, .05, 2.9, { n: 6 }); for (let j = 0; j < 8; j++) k.add(cone(3), j % 2 ? '#fffaf0' : c, Math.cos(j * .785) * .8, 2.35, Math.sin(j * .785) * .8, .82, .5, .5, { r: [0, -j * .785 + PI / 2, 0] }); k.add(slab(1, 2, .1, .06, .01), pick(FLOW), 1.3, .03, .3); k.add(slab(1, 2, .1, .06, .01), pick(ROOFS), -1.4, .03, .1); k.pop(); w.addPole(x, z, .1, y, y + 2); spot('beach', x + 1.2, z + 1.4, ry); } };
+    let beachSeed = 0; const beach = (mx, my, n) => { for (let i = 0; i < n; i++) { const [x, z] = map(mx + (R() - .5) * 50, my + (R() - .5) * 26), y = Y(x, z); if (y < 1 || y > 3.6 || w.matAt(x, z) !== w.BEACH || w.riverDist(x, z) < 24 || !w.isFree(x, z, 3) || w.roadAt(x, z)) continue; w.reserve(x, z, 3); const c = pick(ROOFS), ry = R() * 6; k.push(x, y, z, ry); beachSet(k, { seed: ++beachSeed, colors: [c, '#fffaf0'], towel: pick(FLOW) }); k.pop(); w.addPole(x, z, .1, y, y + 2.6); spot('beach', x + 1.2, z + 1.4, ry); } };
     for (const a of [[585, 706, 34], [612, 704, 34], [530, 728, 30], [500, 748, 22], [554, 420, 30], [590, 418, 30], [520, 404, 26]]) beach(...a);
     { const [x, z] = map(626, 697), h = level(x, z, 4); k.push(x, h, z, .2); k.add(slab(8, 6, .4, 2.4, .08), WOOD[2], 0, -2, 0); for (const [a, b] of [[-3, -2], [3, -2], [-3, 2], [3, 2]]) k.cyl(WOOD[1], a, 0, b, .12, 3, { n: 6 }); k.box(WOOD[0], 0, .4, 1, 5.4, 1.1, .7); k.box('#fffaf0', 0, 1.5, 1, 5.8, .1, 1); k.add(cone(8), '#d8b464', 0, 3.8, 0, 5.4, 2.2, 4.4, { dark: .3 }); k.pop(); solid(x, z, .2, 0, 1, 2.8, .5, h, h + 1.6); w.reserve(x, z, 6); spot('cafe', x, z - 1, .2); } out(k); start.boats.push([...map(596, 727), 0, 'motor']); start.bikes.push([...map(631, 690), 1]); }
 

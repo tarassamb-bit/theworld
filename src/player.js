@@ -27,55 +27,54 @@ export function makePlayer(crowd, cam, vehicles, life) {
   }
   p.use = () => { if (p.ride) return leave(); const n = p.near; if (!n) return; if (n.g) { p.ride = n; p.mode = 'ride'; n.v = n.st = 0; c.yaw = n.yaw; } else return n; };
   p.nearest = () => { if (p.ride) return p.near = null; let b = null, d = p.mode === 'fly' ? 6 : 3.4; for (const r of life.list) if (!r.hidden) { const q = Math.hypot(r.x - p.pos.x, r.z - p.pos.z) + Math.abs(r.y - p.pos.y) * .5 - .5; if (q < d) { d = q; b = r; } } for (const v of vehicles) { const q = Math.hypot(v.g.position.x - p.pos.x, v.g.position.z - p.pos.z) + Math.abs(v.g.position.y - p.pos.y) * .4 - (v.type === 'boat' ? 2.6 : v.type === 'car' ? .8 : 0); if (q < d) { d = q; b = v; } } return p.near = b; };
-  function cartInput(v, dt, sandC) {
+  function cartInput(v, dt, sandC, onGround) {
     const throttle = inp.jump ? 0 : inp.y;
     if (v.fast) {
-      // Hold top speed for three seconds to unlock the rocket boost.
       if (throttle <= 0) v.hold = 0;
-      else if (v.v > 68 && !cartAirborne) v.hold = (v.hold || 0) + dt;
+      else if (v.v > 68 && onGround) v.hold = (v.hold || 0) + dt;
       if (v.hold > 3) v.open = true;
       if (v.v < 40) v.open = false;
     }
-    if (!cartAirborne) {
+    if (onGround) {
       const top = v.fast ? (v.open ? 139 : 69) : inp.run ? 35.1 : 26;
-      if (inp.jump || throttle * v.v < 0) {
+      const braking = inp.jump || throttle * v.v < 0;
+      if (braking) {
         const brake = (v.fast ? 115 : 38) * (sandC ? .72 : 1);
         const left = Math.abs(v.v) - brake * dt;
-        // Once stopped, pull away at once. Resting at zero lets the slope roll
-        // the cart again, and the pedal would brake forever.
         if (left > 0 || inp.jump) v.v = Math.sign(v.v) * Math.max(0, left);
         else v.v = throttle * (v.fast ? 40 : 17) * dt;
       } else if (throttle) {
         v.v += (throttle * (v.fast ? 40 : 17) * (sandC ? .9 : 1) - .12 * v.v) * dt;
         v.v = clamp(v.v, -top * .3, top);
       } else {
-        // Sand is soft, loose ground: the cart rolls on and on.
         v.v = Math.sign(v.v) * Math.max(0, Math.abs(v.v) * Math.exp(-(sandC ? .42 : .9) * dt) - (sandC ? .7 : 2) * dt);
       }
     }
-    // Return to centre and counter-steer faster than entering a turn.
-    const response = inp.x * v.st > 0 ? 23 : 38;
+    // Sharper steering: higher response, especially when counter-steering
+    const response = inp.x * v.st > 0 ? 35 : 55;
     v.st = lerp(v.st || 0, inp.x, 1 - Math.exp(-response * dt));
     const speed = Math.abs(v.v);
-    const rate = Math.min(speed * .48, 2.85 / (1 + speed * .026));
-    v.yr = -v.st * Math.sign(v.v) * rate * (cartAirborne ? .28 : 1);
+    const rate = Math.min(speed * .65, 3.8 / (1 + speed * .02));
+    v.yr = -v.st * Math.sign(v.v) * rate * (onGround ? 1 : .15);
     v.yaw += v.yr * dt;
   }
-  function driveCart(v, dt) {
+  function driveCart(v, dt, t) {
     if (dt <= 0) return;
-    // Keep terrain and obstacle samples close together even at rocket-car speed.
     const steps = Math.ceil(Math.max(dt * 60, Math.abs(v.v) * dt / .8)), o = v.g.position;
     dt /= steps;
     for (let i = 0; i < steps; i++) {
       const sandC = isSand(o.x, o.z) && o.y - w.heightAt(o.x, o.z) < 1.2;
-      cartInput(v, dt, sandC);
+      const onGround = !cartAirborne;
+      cartInput(v, dt, sandC, onGround);
       const speed = v.v, dy = (cartVy - CART_GRAVITY * dt / 2) * dt, predictedY = o.y + dy;
-      // Loose sand lets the tail step out: lateral velocity along the cart's right side.
       const rx = Math.cos(v.yaw), rz = -Math.sin(v.yaw);
-      v.slide = (v.slide || 0) + (-(v.yr || 0) * speed * (sandC ? 5.5 : 1.2) + (inp.jump && sandC ? v.st * speed * 2.2 : 0)) * dt;
-      v.slide *= Math.exp(-(sandC ? (inp.jump ? .75 : 1.45) : (inp.jump ? 4 : 8)) * dt);
-      const lim = (sandC ? .82 : .55) * Math.abs(speed);
-      v.slide = clamp(v.slide, -lim, lim);
+      const slideAccel = -(v.yr || 0) * speed;
+      const slideGrip = sandC ? 5.5 : 2.8;
+      const slideDecay = sandC ? (inp.jump ? .75 : 1.45) : (inp.jump ? 3.5 : 6);
+      const slideLim = (sandC ? .82 : .45) * Math.abs(speed);
+      v.slide = (v.slide || 0) + (slideAccel * slideGrip + (inp.jump && onGround ? v.st * speed * (sandC ? 2.2 : 1.1) : 0)) * dt;
+      v.slide *= Math.exp(-slideDecay * dt);
+      v.slide = clamp(v.slide, -slideLim, slideLim);
       const n = { x: o.x + Math.sin(v.yaw) * speed * dt + rx * v.slide * dt, y: (cartAirborne ? predictedY : o.y) + .1, z: o.z + Math.cos(v.yaw) * speed * dt + rz * v.slide * dt };
       const hit = w.collide(n, v.r, 1.6);
       if (hit) { v.v *= 1 - dt * 5; v.slide *= 1 - dt * 5; }
@@ -83,7 +82,6 @@ export function makePlayer(crowd, cam, vehicles, life) {
       let center = w.groundAt(n.x, n.z, sampleY, step);
       const waterLevel = w.waterAt(n.x, n.z);
       const inWater = waterLevel > -90 && n.y < waterLevel - .5;
-      // Allow driving into water - only block on walk-only areas and steep terrain
       const blocked = w.walkOnly(n.x, n.z) && !w.walkOnly(o.x, o.z) || center > sampleY + (cartAirborne ? .55 : 1.3 + Math.abs(speed) * dt * 1.4);
       if (blocked) {
         v.v *= cartAirborne ? 0 : -.3;
@@ -94,58 +92,61 @@ export function makePlayer(crowd, cam, vehicles, life) {
       const wasInWater = v.submerged;
       v.submerged = inWater;
 
-      if (inWater && !wasInWater) {
-        v.v *= .3;
-        v.slide = 0;
-      }
+      if (inWater && !wasInWater) { v.v *= .3; v.slide = 0; }
 
       if (inWater) {
-        // Submarine mode
+        const waterLevel = w.waterAt(n.x, n.z);
+        const targetY = waterLevel - 0.3;
+
+        const buoyancyK = 18;
+        const buoyancyD = 8;
+
+        const dy = targetY - o.y;
+        cartVy += dy * buoyancyK * dt;
+        cartVy *= 1 - Math.min(1, buoyancyD * dt);
+        cartVy = clamp(cartVy, -2, 2);
+
         const forward = new THREE.Vector3(Math.sin(v.yaw), 0, Math.cos(v.yaw));
         const right = new THREE.Vector3(Math.cos(v.yaw), 0, -Math.sin(v.yaw));
-        const SUB_SPEED = 15;
-        const SUB_TURN = 2.5;
-        const SUB_VERTICAL = 8;
 
-        let accel = new THREE.Vector3();
-        let turnInput = 0;
-        let verticalInput = 0;
+        const WATER_SPEED = 12;
+        const WATER_TURN = 1.8;
+        const WATER_DRAG = 1.5;
 
-        if (inp.y > 0) accel.add(forward);
-        if (inp.y < 0) accel.sub(forward);
-        if (inp.x !== 0) turnInput = -inp.x;
-        if (inp.jump) verticalInput = 1;
-        if (inp.up < 0) verticalInput = -1;
+        let accel = 0;
+        if (inp.y > 0) accel = 1;
+        else if (inp.y < 0) accel = -1;
 
-        if (accel.length() > 0) {
-          accel.normalize().multiplyScalar(SUB_SPEED);
-        }
-        v.v = lerp(v.v, accel.length() * Math.sign(accel.dot(forward)), 1 - Math.exp(-dt * 6));
-        v.v *= Math.exp(-dt * 2);
-
-        if (turnInput !== 0) {
-          v.yaw += turnInput * SUB_TURN * dt;
+        if (accel !== 0) {
+          v.v = lerp(v.v, accel * WATER_SPEED, 1 - Math.exp(-dt * 4));
+        } else {
+          v.v *= Math.exp(-dt * WATER_DRAG);
         }
 
-        cartVy += verticalInput * SUB_VERTICAL * dt;
-        cartVy *= Math.exp(-dt * 3);
-        cartVy = clamp(cartVy, -SUB_VERTICAL, SUB_VERTICAL);
+        if (inp.x !== 0) {
+          v.yaw -= inp.x * WATER_TURN * dt * Math.sign(v.v || 1);
+        }
 
-        o.set(n.x, n.y + cartVy * dt, n.z);
-        v.g.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, v.yaw, 0)), 1 - Math.exp(-dt * 8));
+        n.x = o.x + Math.sin(v.yaw) * v.v * dt;
+        n.z = o.z + Math.cos(v.yaw) * v.v * dt;
+        n.y = o.y + cartVy * dt;
 
-        // Barrier check
+        const waveOffset = Math.sin(T * 1.2 + n.x * 0.5) * 0.08 + Math.cos(T * 0.9 + n.z * 0.7) * 0.05;
+        n.y += waveOffset;
+
+        vehicleGround(v, n.x, n.z, v.yaw, n.y, 1.4, targetY, groundRotation);
+        const pitch = clamp(Math.atan2(cartVy, Math.max(0.5, Math.abs(v.v))) * 0.3, -0.15, 0.15);
+        const roll = clamp(-v.st * 0.15, -0.1, 0.1);
+
+        const waterQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, v.yaw, roll));
+        v.g.quaternion.slerp(waterQuat, 1 - Math.exp(-dt * 6));
+
+        o.set(n.x, n.y, n.z);
+
         const dist = Math.hypot(o.x, o.z);
-        if (dist > BARRIER_RADIUS) {
-          const scale = BARRIER_RADIUS / dist;
-          o.x *= scale;
-          o.z *= scale;
-          v.v = 0;
-        }
+        if (dist > BARRIER_RADIUS) { const scale = BARRIER_RADIUS / dist; o.x *= scale; o.z *= scale; v.v = 0; }
       } else {
-        // Normal land driving
         const { height, rise } = vehicleGround(v, n.x, n.z, v.yaw, sampleY, step, center, groundRotation);
-        // The ground can push the cart up. A crest or lip cannot pull it down.
         if (predictedY > height + (cartAirborne ? 0 : .35 * dt) && (cartAirborne || (!hit && !blocked))) {
           cartAirborne = true;
           cartVy -= CART_GRAVITY * dt;
@@ -162,18 +163,11 @@ export function makePlayer(crowd, cam, vehicles, life) {
           v.g.quaternion.copy(groundRotation);
           if (!inp.jump) v.v -= grade * 7 * dt;
         }
-
-        // Barrier check for land
         const dist = Math.hypot(o.x, o.z);
-        if (dist > BARRIER_RADIUS) {
-          const scale = BARRIER_RADIUS / dist;
-          o.x *= scale;
-          o.z *= scale;
-          v.v = 0;
-        }
+        if (dist > BARRIER_RADIUS) { const scale = BARRIER_RADIUS / dist; o.x *= scale; o.z *= scale; v.v = 0; }
       }
       for (const [j, wheel] of v.wheels.entries()) {
-        wheel.children[0].rotation.x += speed * dt / .43;
+        if (!inWater) wheel.children[0].rotation.x += speed * dt / .43;
         if (j < 2) wheel.rotation.y = -v.st * .45;
       }
     }
@@ -202,7 +196,7 @@ export function makePlayer(crowd, cam, vehicles, life) {
   }
   function ride(dt, t) {
     const v = p.ride, o = v.g.position;
-    if (v.type === 'car') driveCart(v, dt);
+    if (v.type === 'car') driveCart(v, dt, t);
     else rideOther(v, dt, t);
     if (v.fast && dt > 0) for (const [i, plume] of v.exhaust.entries()) {
       plume.visible = !cartAirborne && !inp.jump && inp.y > 0;
