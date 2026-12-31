@@ -27,7 +27,7 @@ export const MINE = Object.freeze({
     const rampDepth=this.rampFloorAt(u,v);
     if (rampDepth!==null && depth>=rampDepth-this.height && depth<=rampDepth+.25) return {floorDepth:rampDepth};
     for (const level of this.levels) {
-      const inMain = Math.abs(u) <= this.driftHalf && v >= (level === 20 ? 30 : 0) && v <= 120;
+      const inMain = Math.abs(u) <= this.driftHalf && v >= (level === 20 ? 30 : 10) && v <= 120;
       const cross = this.stations.some(s => Math.abs(v - s) <= this.crossHalf && Math.abs(u) <= this.crossExtent);
       const room = this.stations.some(s => Math.abs(v - s) <= this.chamberHalf &&
         Math.abs(u) >= this.crossExtent - this.chamberHalf && Math.abs(u) <= this.crossExtent + this.chamberHalf);
@@ -57,7 +57,7 @@ export const MINE = Object.freeze({
     if (v >= 0 && v <= 30 && Math.abs(u) <= this.driftHalf) return Math.max(0, Math.min(20, v * 20 / 30));
     const ramp=this.rampFloorAt(u,v); if(ramp!==null)return ramp;
     for (const level of this.levels) {
-      if ((Math.abs(u) <= this.driftHalf && v >= (level === 20 ? 30 : 0) && v <= 120) ||
+      if ((Math.abs(u) <= this.driftHalf && v >= (level === 20 ? 30 : 10) && v <= 120) ||
           this.stations.some(s => Math.abs(v - s) <= this.crossHalf && Math.abs(u) <= this.crossExtent) ||
           this.stations.some(s => Math.abs(v - s) <= this.chamberHalf && Math.abs(u) >= this.crossExtent - this.chamberHalf && Math.abs(u) <= this.crossExtent + this.chamberHalf)) return level;
     }
@@ -73,7 +73,7 @@ export const MINE = Object.freeze({
     // Keep the walkable volume overlapped by one body radius at both ends.
     if (rampDepth!==null && onRamp && u>=5-radius && u<=39+radius && fits(rampDepth)) return true;
     for (const level of this.levels) {
-      const main = Math.abs(u) <= this.driftHalf-radius && v >= (level===20?30:0)+radius && v <= 120-radius;
+      const main = Math.abs(u) <= this.driftHalf-radius && v >= (level===20?30:10)+radius && v <= 120-radius;
       const cross = this.stations.some(s => Math.abs(v-s) <= this.crossHalf-radius && Math.abs(u) <= this.crossExtent+radius);
       const room = this.stations.some(s => Math.abs(v-s) <= this.chamberHalf-radius && Math.abs(u) >= this.crossExtent-this.chamberHalf+radius && Math.abs(u) <= this.crossExtent+this.chamberHalf-radius);
       if ((main || cross || room) && fits(level)) return true;

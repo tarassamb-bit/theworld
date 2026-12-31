@@ -603,9 +603,9 @@ export function buildPlaces(U, scene) {
     k=new Kit(); k.push(x,y,z,ry); k.add(box(),'#130f0d',0,-8+driftH/2,-12,12,driftH,.4,{t:4});
     minePortalCap.add(mesh(k,U)); k=new Kit(); k.push(x,y,z,ry);
     for (let li=0; li<m.levels.length; li++) {
-      const L=m.levels[li], mainStart=L===20?30:0;
+      const L=m.levels[li], mainStart=L===20?30:10;
       tunnel(-6,6,mainStart,120,L,false);
-      for(const end of (L===20?[120]:[0,120])) k.add(box(),stone,0,-L+driftH/2,-end,12,driftH,.6,{t:4});
+      for(const end of (L===20?[120]:[10,120])) k.add(box(),stone,0,-L+driftH/2,-end,12,driftH,.6,{t:4});
       for (const V of m.stations) {
         tunnel(-62,62,V-6,V+6,L,true);
         for (const side of [-1,1]) {
