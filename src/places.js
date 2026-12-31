@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import * as w from './world.js';
 import { Kit, mesh, box, cyl, cone, ball, orb, dome, ring, lathe, slab, vault, prism, TEX } from './kit.js';
 import { makeRoundabouts } from './roundabouts.js';
-import { makeCenter } from './center.js';
+import { makeCenter, fountainWater } from './center.js';
 import { makeVillage } from './village.js';
 const { map, heightAt: Y, D } = w, PI = Math.PI;
 export const CART_START = [0, 5, .6];
@@ -167,6 +167,35 @@ export function buildPlaces(U, scene) {
   const life = makeVillage({ at, solid, spot, bench, lamp, pot, solar, roof, pick: a => pick(a), start, homes, C: { WOOD, STONE, DARK, ROOFS, TILE, FLOW } });
   // Its own random numbers, so that nothing else on the island moves.
   const furnish = (f, seed) => { const old = R; R = w.rng(seed); const k = new Kit(); f(k); out(k); R = old; };
+  // a picket fence around every cottage garden, with an open gate where the path comes in
+  const plots = [], fences = k => {
+    const X = 5.35, FRONT = 6.35, BACK = -6.1, GATE = 1.4, PAINT = ['#f6f1e6', '#f6f1e6', '#e9dcc0', '#a57b50', '#8fb0a8'];
+    const inside = (x, z, own) => plots.some(([a, b, r], i) => { if (i === own) return false; const dx = x - a, dz = z - b, u = dx * Math.cos(r) - dz * Math.sin(r), v = dx * Math.sin(r) + dz * Math.cos(r); return Math.abs(u) < X - .05 && v < FRONT - .05 && v > BACK + .05; });
+    plots.forEach(([x, z, ry], own) => {
+      const color = PAINT[own * 3 % 5], P = (u, v) => at(x, z, ry, u, v);
+      const clear = (a, b) => w.roadAt(a, b) < 130 && w.paveAt(a, b) < 170 && !inside(a, b, own) && !w.collide({ x: a, z: b, y: Y(a, b) + .1 }, .1);
+      for (const [a, b] of [[[-X, FRONT], [-GATE, FRONT]], [[GATE, FRONT], [X, FRONT]], [[X, FRONT], [X, BACK]], [[X, BACK], [-X, BACK]], [[-X, BACK], [-X, FRONT]]]) {
+        const length = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.round(length / 1.95), L = length / n, yaw = ry + Math.atan2(-(b[1] - a[1]), b[0] - a[0]);
+        for (let i = 0; i < n; i++) {
+          const q = t => P(w.lerp(a[0], b[0], (i + t) / n), w.lerp(a[1], b[1], (i + t) / n)), p0 = q(0), p1 = q(1), m = q(.5);
+          if (!clear(...q(.1)) || !clear(...m) || !clear(...q(.9))) continue;
+          const y0 = Y(...p0), y1 = Y(...p1);
+          for (const h of [.32, .72]) k.beam(color, [p0[0], y0 + h, p0[1]], [p1[0], y1 + h, p1[1]], .035, { n: 4 });
+          for (const [p, y] of [[p0, y0], [p1, y1]]) k.box(color, p[0], y - .3, p[1], .13, 1.4, .13, { r: [0, yaw, 0] });
+          for (let j = 1; j < 6; j++) { const [u, v] = q(j / 6), y = w.lerp(y0, y1, j / 6); k.box(color, u, y + .08, v, .11, .82, .03, { r: [0, yaw, 0] }); k.box(color, u, y + .845, v, .078, .078, .03, { r: [0, yaw, PI / 4] }); }
+          fenced.push([...m, L / 2, yaw, Math.min(y0, y1)]);
+        }
+      }
+      // gate posts, and the gate itself swung back into the garden
+      if (clear(...P(-GATE, FRONT + .2)) || clear(...P(GATE, FRONT + .2))) {
+        for (const e of [-GATE, GATE]) { const [a, b] = P(e, FRONT), y = Y(a, b); k.box(color, a, y - .3, b, .17, 1.6, .17, { r: [0, ry, 0] }); k.add(ball(1), color, a, y + 1.38, b, .11, .11, .11); }
+        const [a, b] = P(-GATE, FRONT), [c, d] = P(-GATE - .25, FRONT - 1.15), y = Y(a, b); for (const h of [.3, .72]) k.beam(color, [a, y + h, b], [c, y + h, d], .035, { n: 4 });
+        for (let j = 1; j < 5; j++) k.box(color, w.lerp(a, c, j / 4.4), y + .1, w.lerp(b, d, j / 4.4), .03, .8, .11, { r: [0, ry + .2, 0] });
+      }
+    });
+    // only now make them solid, so that one garden's fence does not hide the next one's
+    for (const [x, z, half, yaw, y] of fenced) w.addBox(x, z, half, .07, yaw, y - .5, y + .95);
+  }, fenced = [];
   const used = [], village = (k, cx, cz, rad, n, more, ok, types = ['street', 'road'], resort = false) => {
     const c = [];
     for (const l of D.lines) if (types.includes(l.t)) {
@@ -197,11 +226,12 @@ export function buildPlaces(U, scene) {
         build(k,x,z,ry,cottage,5.8,wall,TILE[tot % TILE.length],trim,made % 3);
         const [hx,hz] = at(x,z,ry,0,5.2);
         homes.push({x:hx,z:hz,ry});
+        plots.push([x,z,ry]);
         made++;
         w.pave([...at(x,z,ry,0,3.2), ...at(x,z,ry,0,8.8)], 1.1);
         for (const side of [-1,1]) {
           if (side===1 || tot%3===0) w.wishes.push([pick(['oak2','ash','umbrella']), ...at(x,z,ry,side*3.4,-5.2), .73 + .09*(tot%4)]);
-          dry(k, at(x,z,ry,side*4.85,5.2), at(x,z,ry,side*4.85,-3), .55);
+          for (let i = 0; i < 4; i++) if (w.clearOfRoads(...at(x,z,ry,side*4.85,4.175-i*2.05),1.325)) R(); // keep the island's random order
         }
         continue;
       }
@@ -209,6 +239,7 @@ export function buildPlaces(U, scene) {
     if (n) furnish(q => life.furnish(q, n > 9 ? 'main' : cx > 0 ? 'east' : 'west', cx, cz, Math.min(rad, 260)), 901);
     for (const l of D.lines) if (types.includes(l.t)) for (let i = 6; i < l.p.length - 2; i += 6) { const x = l.p[i], z = l.p[i + 1]; if (Math.hypot(x - cx, z - cz) > rad + 40) continue; const dx = l.p[i + 2] - x, dz = l.p[i + 3] - z, q = Math.hypot(dx, dz), s = i % 12 < 6 ? 1 : -1, a = x - dz / q * s * (l.w + 1.6), b = z + dx / q * s * (l.w + 1.6); if (w.isFree(a, b, 1) && w.roadAt(a, b) < 60 && w.paveAt(a, b) < 40 && w.riverDist(a, b) > 16) lamp(k, a, b); }
     if (n) furnish(q => life.doorPaths(q, cx, cz, Math.min(rad, 260)), 902);
+    if (resort) { const f = new Kit(); fences(f); out(f); }
     if (resort) {
       // Sheltered walks between the neighbourhoods. Keep junctions and driveways open.
       for (const l of D.lines) {
@@ -340,6 +371,7 @@ export function buildPlaces(U, scene) {
       }
     });
     makeCenter(k, sx, sy, sz, { spot, at, lampsAt, ways: ways.map(o => o.a), cafes, R: SQUARE_R, plant(x, z) { pot(k, x, sy, z, 1.7); } });
+    group.add(fountainWater(U, sx, sy, sz));
     // no house in the way of the cart the player starts in
     const ahead = (x, z) => { const [a, b, r] = CART_START, u = (x - a) * Math.sin(r) + (z - b) * Math.cos(r), v = (x - a) * Math.cos(r) - (z - b) * Math.sin(r); return u > -12 && u < 200 && Math.abs(v) < 18; };
     // workshop

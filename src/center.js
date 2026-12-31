@@ -1,9 +1,45 @@
+import * as THREE from 'three';
 import * as w from './world.js';
 import { ball, box, cone, lathe, ring } from './kit.js';
 
 const tau = Math.PI * 2, cream = '#fff1d2', stone = '#e4dccf', iron = '#303d40', brass = '#c79249';
 const wood = '#8a6242', teal = '#327773', foam = '#c2f6ff';
 const polar = (a, r, h) => [Math.sin(a) * r, h, Math.cos(a) * r];
+
+// radius, height, where it lands, how many
+const JETS = [[1.77, 2.56, .5, 14], [.92, 3.77, 2.54, 9], [.05, 4.14, 3.76, 6]], SIZE = 1.7;
+
+// The moving part of the fountain: falling arcs with light running down them, spray, and rings on the pool.
+export function fountainWater(U, sx, y, sz) {
+  const P = [], F = [], I = [];
+  const quad = (a, b, c, d, fa, fb, fc, fd) => { const n = P.length / 3; P.push(...a, ...b, ...c, ...d); F.push(...fa, ...fb, ...fc, ...fd); I.push(n, n + 1, n + 2, n, n + 2, n + 3); };
+  for (const [r, h, end, count] of JETS) for (let i = 0; i < count; i++) {
+    const a = i * tau / count, span = r > 1 ? 1.08 : .47, seed = (i * .37 + r) % 1;
+    const jet = t => polar(a, r + span * t, h + (end - h) * t * t + .75 * t * (1 - t));
+    // two crossed ribbons that widen as they fall
+    for (const turn of [0, 1]) for (let j = 0; j < 10; j++) {
+      const side = t => { const q = .045 + .06 * t; return turn ? [Math.sin(a) * q, q * .6, Math.cos(a) * q] : [Math.cos(a) * q, 0, -Math.sin(a) * q]; };
+      const t0 = j / 10, t1 = (j + 1) / 10, p = jet(t0), q = jet(t1), u = side(t0), v = side(t1);
+      quad(p.map((e, m) => e - u[m]), p.map((e, m) => e + u[m]), q.map((e, m) => e + v[m]), q.map((e, m) => e - v[m]), [0, t0, seed], [1, t0, seed], [1, t1, seed], [0, t1, seed]);
+    }
+    // the ring each one makes where it lands
+    if (r > .1) { const [x, , z] = jet(1), e = r > 1 ? .62 : .3, b = end + .02; quad([x - e, b, z - e], [x + e, b, z - e], [x + e, b, z + e], [x - e, b, z + e], [0, 2, seed], [1, 2, seed], [1, 3, seed], [0, 3, seed]); }
+  }
+  // a gentle shimmer over the whole pool
+  quad([-3.6, .495, -3.6], [3.6, .495, -3.6], [3.6, .495, 3.6], [-3.6, .495, 3.6], [0, 4, 0], [1, 4, 0], [1, 5, 0], [0, 5, 0]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('flow', new THREE.Float32BufferAttribute(F, 3)); g.setIndex(I);
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uT: U.time, uNight: U.night },
+    vertexShader: 'attribute vec3 flow; varying vec3 vF; void main(){ vF=flow; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: `varying vec3 vF; uniform float uT,uNight;
+      void main(){ vec3 c=mix(vec3(.62,.88,.95),vec3(.34,.42,.55),uNight); float a;
+        if(vF.y<1.5){ float s=vF.y*5.-uT*2.6+vF.z*9.; float run=.5+.5*sin(s*6.2832)*sin(s*2.7+vF.x*4.); a=(1.-pow(abs(vF.x*2.-1.),2.))*(.42+.5*run); c+=run*run*.35*(1.-.6*uNight); }
+        else if(vF.y<3.5){ vec2 q=vec2(vF.x,vF.y-2.)*2.-1.; float d=length(q), r=fract(d*1.5-uT*1.1+vF.z); a=smoothstep(1.,.35,d)*(smoothstep(.55,.9,r)*smoothstep(1.,.9,r)*.8+smoothstep(.3,0.,d)*.7); }
+        else { vec2 q=(vec2(vF.x,vF.y-4.)*2.-1.)*3.6; float d=length(q), n=sin(q.x*5.+uT*1.7+sin(q.y*4.-uT))*sin(q.y*5.5-uT*1.3+sin(q.x*3.+uT*.8)); a=smoothstep(.55,.95,n)*.45*step(d,3.55); }
+        if(a<.01) discard; gl_FragColor=vec4(c,a); }` }));
+  m.position.set(sx, y, sz); m.scale.setScalar(SIZE); m.renderOrder = 3; return m;
+}
 
 function fountain(k) {
   const turn = (color, profile) => k.add(lathe(profile, 48), color, 0, 0, 0);
@@ -19,16 +55,7 @@ function fountain(k) {
   for (const [r,h] of [[.61,1.64],[1.8,2.49],[.95,3.7],[.37,3.14]])
     k.add(ring(.034/r,32), brass, 0, h, 0, r, r, r, { r: [Math.PI/2,0,0] });
   k.add(ball(1), brass, 0, 3.88, 0, .21, .29, .21);
-  for (const [r,h,end,count] of [[1.77,2.56,.5,12],[.92,3.77,2.54,8],[.05,4.14,3.76,6]]) {
-    if (r > .1) k.cyl('#69ccd6', 0, h - .09, 0, r - .12, .07, { n: 32 });
-    for (let i = 0; i < count; i++) {
-      const a = i * tau / count, span = r > 1 ? 1.08 : .47;
-      const jet = t => polar(a, r + span * t, h + (end - h) * t * t + .75 * t * (1 - t));
-      for (let j = 0; j < 6; j++) k.beam(j % 2 ? foam : '#91ddea', jet(j/6), jet((j+1)/6), .052 - .004*j, { n: 5, g: .08 });
-      k.add(ball(0), foam, ...jet(1), .14, .09, .14);
-      if (r > 1) k.add(ring(.065, 12), foam, ...jet(1), .28, .28, .28, { r: [Math.PI/2,0,0] });
-    }
-  }
+  for (const [r, h] of JETS) if (r > .1) k.cyl('#69ccd6', 0, h - .09, 0, r - .12, .07, { n: 32 });
 }
 
 // A big open square: the fountain in the middle, a ring of lights around it, trees and seats
@@ -37,7 +64,7 @@ export function makeCenter(k, sx, y, sz, { spot, at, lampsAt, plant, ways, cafes
   const random = w.rng(751), point = (a, r, side = 0) => at(sx, sz, a, side, r);
   const apart = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
   const open = (a, r, half) => ways.every(b => apart(a, b) > 1.5 || Math.sin(apart(a, b)) * r > 3.4 + half);
-  k.push(sx, y, sz, 0, 1.7);
+  k.push(sx, y, sz, 0, SIZE);
   fountain(k);
   k.pop();
   w.addPole(sx, sz, 7.2, y - 1, y + 7.4);
@@ -61,23 +88,43 @@ export function makeCenter(k, sx, y, sz, { spot, at, lampsAt, plant, ways, cafes
   };
   for (let i = 0; i < 10; i++) { const a = i / 10 * tau + .2; if (open(a, 12.6, 1.2)) seat(...point(a, 12.6), a + Math.PI); }
 
-  // trees in round flower beds, every other one with a bench in its shade
-  for (let i = 0; i < 20; i++) {
-    const a = i / 20 * tau + .08;
-    if (!open(a, 26.5, 1.8) || apart(a, band) < .34 || apart(a, market) < .62) continue;
-    const [x, z] = point(a, 26.5), flower = ['#ef5461', '#ffbc45', '#fff3df'][i % 3];
-    w.wishes.push([i % 2 ? 'ash' : 'oak2', x, z, .66, 1]);
-    w.addPole(x, z, 1.36, y, y + .46);
-    k.push(x, y, z);
-    k.cyl(stone, 0, -.12, 0, 1.32, .5, { n: 20 });
-    k.cyl('#604434', 0, .37, 0, 1.17, .03, { n: 20 });
-    for (let j = 0; j < 14; j++) {
-      const b = j * tau / 14;
-      k.add(ball(0), j % 2 ? '#60863e' : '#46703d', ...polar(b, .9, .51), .36, .23, .36);
-      for (let l = 0; l < 2; l++) k.add(ball(0), flower, ...polar(b + l * .2, .76 + random() * .31, .68 + random() * .1), .1, .09, .1);
+  // Curved gardens between the streets: a stone kerb, lawn, a clipped hedge behind and flowers in front.
+  const IN = 21.8, OUT = 28.2, MID = (IN + OUT) / 2, FLOWERS = ['#ef5461', '#ffbc45', '#fff3df', '#b46ad0', '#f28ab0'];
+  const garden = (a0, a1) => {
+    const n = Math.max(2, Math.ceil((a1 - a0) * MID / .9)), step = (a1 - a0) / n, tone = random() * 5 | 0;
+    for (let i = 0; i < n; i++) {
+      const a = a0 + (i + .5) * step, [x, z] = point(a, 0);
+      k.push(x, y, z, a);
+      k.box(i % 2 ? '#55753a' : '#5a7b3d', 0, -.1, MID, step * OUT + .02, .43, OUT - IN);
+      for (const r of [IN, OUT]) { k.box(stone, 0, -.1, r, step * r + .06, .55, .34); }
+      if (i === 0 || i === n - 1) k.box(stone, (i ? 1 : -1) * step * MID / 2, -.1, MID, .34, .55, OUT - IN + .34);
+      for (const s of [-.25, .25]) k.add(ball(1), i % 2 ? '#4f7a35' : '#47702f', s * step * OUT, .62, OUT - .75, .42, .42, .4);
+      for (let j = 0; j < 7; j++) { const c = FLOWERS[(tone + (i / 4 | 0)) % 5], u = (random() - .5) * step * IN, v = IN + .5 + random() * 1.1; k.add(ball(0), j % 3 ? c : '#5c8a3c', u, .42 + random() * .12, v, .13, .13, .13); }
+      k.pop();
+      w.addBox(...point(a, MID), step * OUT / 2, (OUT - IN) / 2 + .17, a, y - .5, y + .5);
     }
+    const trees = Math.max(1, Math.round((a1 - a0) * MID / 7.5));
+    for (let i = 0; i < trees; i++) {
+      const a = a0 + (i + .5) / trees * (a1 - a0), [x, z] = point(a, MID + .4);
+      w.wishes.push([['ash', 'oak2', 'birch'][i % 3], x, z, .74 + random() * .14, 1]); w.addPole(x, z, .25, y, y + 4);
+      if (trees === 1 || i) { const b = trees === 1 ? a : a - (a1 - a0) / trees / 2; seat(...point(b, IN - .95), b + Math.PI); }
+    }
+  };
+  ways.forEach((a, i) => {
+    const b = i + 1 < ways.length ? ways[i + 1] : ways[0] + tau, edge = 5.4 / IN;
+    let parts = [[a + edge, b - edge]];
+    for (const [m, half] of [[band, .27], [market, .56]]) parts = parts.flatMap(([p, q]) => { const c = m < p - .6 ? m + tau : m; return c - half > q || c + half < p ? [[p, q]] : [[p, c - half], [c + half, q]]; });
+    // a long garden is cut in two so that you can walk through
+    for (const [p, q] of parts) if (q - p > .62) { const c = (p + q) / 2; garden(p, c - .055); garden(c + .055, q); } else if (q - p > .1) garden(p, q);
+  });
+
+  // shade for the market
+  for (const s of [-.33, .33]) {
+    const a = market + s; if (!open(a, 31, 1.8)) continue; const [x, z] = point(a, 31);
+    w.wishes.push(['oak2', x, z, .72, 1]); w.addPole(x, z, 1.36, y, y + .46);
+    k.push(x, y, z); k.cyl(stone, 0, -.12, 0, 1.32, .5, { n: 20 }); k.cyl('#604434', 0, .37, 0, 1.17, .03, { n: 20 });
+    for (let j = 0; j < 14; j++) { const b = j * tau / 14; k.add(ball(0), j % 2 ? '#60863e' : '#46703d', ...polar(b, .9, .51), .36, .23, .36); k.add(ball(0), FLOWERS[j % 3], ...polar(b, .85, .72), .11, .1, .11); }
     k.pop();
-    if (i % 2) seat(...point(a, 24.1), a + Math.PI);
   }
 
   // big pots on both sides of every street mouth
@@ -91,8 +138,8 @@ export function makeCenter(k, sx, y, sz, { spot, at, lampsAt, plant, ways, cafes
 
   // lamps joined by one ring of string lights
   const posts = []; for (let i = 0; i < 12; i++) { let a = i / 12 * tau + .05; for (let q = 0; q < 12 && !open(a, 18.6, .3); q++) a += .03; posts.push(a); }
-  posts.forEach((a, i) => {
-    const [x, z] = point(a, 18.6), [u, v] = point(posts[(i + 1) % 12], 18.6);
+  const post = (a, r) => {
+    const [x, z] = point(a, r);
     k.push(x, y, z, a + Math.PI / 2);
     k.add(lathe([[.22, -.1], [.22, .15], [.16, .22], [.13, .77], [.075, .94], [.057, 3.7]], 10), iron, 0, 0, 0);
     for (const h of [.73, 3.32, 3.65]) k.cyl(brass, 0, h, 0, .115, .09);
@@ -103,14 +150,29 @@ export function makeCenter(k, sx, y, sz, { spot, at, lampsAt, plant, ways, cafes
       k.add(cone(6), iron, s * .68, 4.25, 0, .31, .23, .31);
     }
     k.pop();
-    if (i % 2 === 0) lampsAt.push([x, y + 3.9, z]);
+    lampsAt.push([x, y + 3.9, z]);
     w.addPole(x, z, .2, y, y + 3.7);
+  };
+  posts.forEach((a, i) => {
+    const [x, z] = point(a, 18.6), [u, v] = point(posts[(i + 1) % 12], 18.6);
+    post(a, 18.6);
     const wire = t => [x + (u - x) * t, y + 3.7 - 2 * t * (1 - t), z + (v - z) * t], n = Math.ceil(Math.hypot(u - x, v - z) / 1.1);
     for (let j = 0; j < n; j++) {
       k.beam(iron, wire(j / n), wire((j + 1) / n), .014, { n: 3 });
       if (j) { const [p, h, q] = wire(j / n); k.add(ball(0), '#ffdf95', p, h - .12, q, .09, .115, .09, { g: 1.9 }); }
     }
   });
+
+  // a second ring of lamps at the corners of the streets, with strings of flags across each entrance
+  for (const a of ways) {
+    const p = point(a, R - 5.4, -6), q = point(a, R - 5.4, 6);
+    for (const s of [-1, 1]) post(a + s * Math.atan2(6, R - 5.4), Math.hypot(6, R - 5.4));
+    const wire = t => [p[0] + (q[0] - p[0]) * t, y + 3.75 - 2.2 * t * (1 - t), p[1] + (q[1] - p[1]) * t], n = 18;
+    for (let j = 0; j < n; j++) {
+      k.beam(iron, wire(j / n), wire((j + 1) / n), .012, { n: 3 });
+      const [u, h, v] = wire((j + .5) / n); k.add(cone(3), ['#d8493a', '#ffbc45', '#3f78a8', cream, '#5b7f45'][j % 5], u, h - .24, v, .22, .44, .03, { r: [Math.PI, a, 0], t: 0 });
+    }
+  }
 
   // tables with parasols in front of each café
   for (const [i, a] of cafes.entries()) for (const side of [-3.6, 0, 3.6]) {

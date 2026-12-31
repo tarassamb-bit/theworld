@@ -41,11 +41,11 @@ vec3 rockSide(float l,vec3 q,vec3 dx,vec3 dy,vec3 bw,float s,out vec3 nn){ vec3 
  lay(8.,pv,p,dx,dy,.30,vec3(.92,.86,.76),max(nearF,.3)); lay(4.,river*smoothstep(-1.6,1.2,vW.y),p,dx,dy,.5,vec3(1.3),nearF);
  vec3 col=aC/aS; vec3 tn=vec3(aN.x,0.,aN.y)/aS*1.15*nearF;
  // the main square: rings of slabs around the fountain, with darker bands
- float sd=distance(p,uP.xy), px=max(fwidth(sd),.02), sq=1.-smoothstep(-px,px,sd-uP.z-.35); if(sq>.01){ float close=1.-smoothstep(40.,160.,dist), row=floor(sd/.875), cnt=floor((row+.5)*4.2)+1.; vec2 e=p-uP.xy, f=vec2((atan(e.y,e.x)/6.28319+.5)*cnt,sd/.875); float id=h21(vec2(mod(floor(f.x),cnt),row)+7.); f=fract(f); f=min(f,1.-f)*vec2(6.28319*max(sd,1.)/cnt,.875); float seam=(1.-smoothstep(.014,.034+px*.6,min(f.x,f.y)))*close;
+ float sd=distance(p,uP.xy), px=max(fwidth(sd),.02), sq=1.-smoothstep(-px,px,sd-uP.z-.35); if(sq>.01){ float close=1.-smoothstep(40.,160.,dist), row=floor(sd/.62), cnt=floor((row+.5)*3.9)+1.; vec2 e=p-uP.xy, f=vec2((atan(e.y,e.x)/6.28319+.5)*cnt,sd/.62); float id=h21(vec2(mod(floor(f.x),cnt),row)+7.); f=fract(f); f=min(f,1.-f)*vec2(6.28319*max(sd,1.)/cnt,.62); float seam=(1.-smoothstep(.014,.034+px*.6,min(f.x,f.y)))*close;
   // Pale limestone promenade with a narrow slate inlay at each edge.
   float border=min(min(abs(sd-9.2),abs(sd-20.6)),abs(sd-uP.z+1.15));
-  vec3 S=mix(C(203.,195.,178.),C(232.,226.,210.),id);
-  S=mix(S,mix(C(205.,150.,112.),C(222.,172.,132.),id),smoothstep(9.2-px,9.2+px,sd)*(1.-smoothstep(20.6-px,20.6+px,sd))*step(.5,fract(floor(sd/.875)/4.))*.55);
+  vec3 S=mix(C(186.,168.,140.),C(219.,203.,174.),id);
+  S=mix(S,mix(C(178.,112.,82.),C(203.,140.,104.),id),smoothstep(9.2-px,9.2+px,sd)*(1.-smoothstep(20.6-px,20.6+px,sd))*step(.5,fract(floor(sd/.62)/6.))*.55);
   S=mix(S,C(104.,123.,125.),1.-smoothstep(.15-px,.15+px,border));
   S*=.9+.2*mix(.5,vn(p*9.),close); col=mix(col,mix(S,C(120.,108.,92.),seam*.65)*.95,sq); tn*=1.-sq*.85; }
  // crops
